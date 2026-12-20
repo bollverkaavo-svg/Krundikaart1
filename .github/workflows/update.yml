@@ -1,0 +1,100 @@
+name: Andmete uuendus ja avaldamine
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Laadi kõik andmed uuesti (mitte ainult muutused)'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['site/**', 'pipeline/**', '.github/workflows/**']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  issues: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Testid
+        run: |
+          python -m unittest discover -s pipeline/tests -v
+          node pipeline/tests/crypt.test.mjs
+      - name: Lehe failid
+        run: mkdir -p build && cp -r site build/site
+      - name: Eelmine kontrollitud seis
+        env:
+          KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
+          PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: node pipeline/crypt.mjs decrypt-prev "$PREV_URL" build/prev
+      - name: Andmete laadimine ja kontroll
+        env:
+          FULL: ${{ (github.event_name == 'workflow_dispatch' && inputs.full) && '--full' || '' }}
+        run: python pipeline/build.py --out build/site --prev-url build/prev $FULL
+      - name: Andmete krüpteerimine
+        env:
+          KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
+          KK_SITE: ${{ github.repository }}
+        run: node pipeline/crypt.mjs encrypt build/site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
+
+  mark:
+    needs: deploy
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Märgi edukas uuendus (hoiab ajastatud töö aktiivsena)
+        run: |
+          mkdir -p status
+          printf '{"lastSuccess":"%s"}\n' "$(date -u +%FT%TZ)" > status/last-success.json
+          git config user.name "krundikaart-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status/last-success.json
+          git commit -m "Andmed uuendatud $(date -u +%F)" || exit 0
+          git push
+
+  notify:
+    needs: [build, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Teavita ebaõnnestunud uuendusest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Andmete uuendus ebaõnnestus $(date -u +%F)" \
+            --body "Leht jäi viimase kontrollitud andmestikuga. Logi: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
