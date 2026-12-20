@@ -17,7 +17,7 @@ const PREV_FILES = ['data/state/cadastre.json.gz', 'data/meta.json', 'data/chang
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 export function password(env = process.env) {
-  const pw = (env.KK_PASSWORD || '').normalize('NFC');
+  const pw = (env.KK_PASSWORD || '').trim().normalize('NFC');  // tühikud ja reavahetus algusest ja lõpust ei loe
   if (pw.length < 12) {
     throw new Error('Salasõna KK_PASSWORD puudub või on lühem kui 12 märki. Lisa see: hoidla Settings → Secrets and variables → Actions → New repository secret.');
   }

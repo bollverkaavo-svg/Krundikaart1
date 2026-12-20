@@ -127,9 +127,9 @@
       lock.hidden = false; $('loading').style.display = 'none'; pw.focus();
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!pw.value) return;
+        if (!pw.value.trim()) return;
         btn.disabled = true; err.textContent = ''; btn.textContent = 'Kontrollin…';
-        crypto.subtle.importKey('raw', TE.encode(pw.value.normalize('NFC')), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+        crypto.subtle.importKey('raw', TE.encode(pw.value.trim().normalize('NFC')), 'PBKDF2', false, ['deriveKey']).then(function (base) {
           return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64d(kj.salt), iterations: kj.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
         }).then(function (k) {
           return keyOk(k, kj).then(function (ok) {

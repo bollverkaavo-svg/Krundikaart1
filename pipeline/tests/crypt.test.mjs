@@ -13,6 +13,7 @@ w('index.html', '<!doctype html>'); w('data/parcels.json', parcels); w('data/geo
 
 assert.throws(() => password({ KK_PASSWORD: 'lühike' }), /12 märki/);
 assert.equal(password({ KK_PASSWORD: PW }), PW);
+assert.equal(password({ KK_PASSWORD: '  ' + PW + '\n' }), PW, 'kleebitud parooli tühikud ja reavahetus ei loe');
 const kj = encryptSite(site, PW, 'omanik/krundikaart');
 const files = fs.readdirSync(path.join(site, 'data'), { recursive: true }).map(String).sort();
 assert.deepEqual(files.filter((f) => /\.(json|gz)$/.test(f)), ['key.json'], 'krüpteerimata andmefaile ei tohi jääda');
