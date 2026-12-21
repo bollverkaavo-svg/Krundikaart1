@@ -182,22 +182,29 @@ def traffic_map(segs, tol=12.0):
 
 
 # ---------------- hooned ----------------
-def fetch_buildings(http, log, on_page, page=5000):
-    start, total, n = 0, None, 0
+def fetch_buildings(http, log, on_page, page=10000):
+    """Kõik ETAK-i hooned. Lehekaupa võtme järgi (etak_id > viimane), sest suur nihe (startIndex) on teenuses aeglane."""
+    last, total, n, k = -1, None, 0, 0
     while True:
         q = {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": "etak:e_401_hoone_ka",
-             "outputFormat": "application/json", "count": page, "startIndex": start, "sortBy": "etak_id", "propertyName": "shape,tyyp"}
+             "outputFormat": "application/json", "count": page, "sortBy": "etak_id", "propertyName": "shape,tyyp,etak_id",
+             "CQL_FILTER": f"etak_id>{last}"}
         js = json.loads(http(ETAK_WFS + "?" + urlencode(q)))
         feats = js.get("features") or []
         if total is None:
             total = js.get("numberMatched") or js.get("totalFeatures")
+        if not feats:
+            break
         on_page(feats)
         n += len(feats)
-        if start % 100000 < page:
-            log("hooned", start, "+", len(feats), "/", total)
-        if not feats or (isinstance(total, int) and n >= total):
+        k += 1
+        if k % 10 == 1:
+            log("hooned", n, "/", total)
+        ids = [(f.get("properties") or {}).get("etak_id") for f in feats]
+        ids = [i for i in ids if isinstance(i, (int, float))]
+        if not ids or max(ids) <= last:
             break
-        start += len(feats)
+        last = int(max(ids))
     return n, total
 
 
