@@ -117,12 +117,46 @@ function surround(p) {
   return P.cats.map((name, ci) => { const xs = all.filter((a) => a[1][2] === ci);
     return { kategooria: name, kokku: xs.length, lahimad: xs.slice(0, 8).map(([dm, q]) => [q[3], q[5], Math.round(dm)]) }; }).filter((x) => x.kokku);
 }
+// väiksemad asulad: suurlinnad (Tallinn koos lähivööndiga, Tartu, Pärnu, Narva) välja
+const BIG = [[59.4370, 24.7536, 25000], [58.3780, 26.7290, 12000], [58.3859, 24.4971, 8000], [59.3772, 28.1903, 6000]];
+const outsideBig = (p) => BIG.every(([la, lo, r]) => distM(p.lat, p.lon, la, lo) > r);
+const COMM = new Set(['toidupood', 'keskus', 'kiirtoit', 'tankla', 'ehitus', 'arihoone']);
+const IND = new Set(['ladu', 'tootmine']);
+function brandsNear(p, km) { // ketid, mille lähim kauplus on km raadiuses
+  const res = [];
+  byBrand.forEach((pts, id) => { if (pts.length < 3) return; let dm = Infinity; for (const q of pts) dm = Math.min(dm, distM(p.lat, p.lon, q[0], q[1]));
+    if (dm <= km * 1000) res.push([P.brands[id], +(dm / 1000).toFixed(1)]); });
+  return res.sort((a, b) => a[1] - b[1]);
+}
+const small = [];
+for (const e of evald) {
+  const p = e.p;
+  if (!vacant(e) || p.tk == null || p.ala < 3000 || (p.ar || 0) < 50 || !outsideBig(p)) continue;
+  const cb = e.sc.find((x) => COMM.has(x.id) && x.s.reliability >= 55);
+  if (!cb || cb.s.overall < 75) continue;
+  const an = anchors(p, 6), d2 = ctxFor(p).near(p.lat, p.lon, 2000, null);
+  const comp = 0.40 * cb.s.overall / 100 + 0.25 * ((an[0] && an[0].score) || 0) / 100 + 0.20 * Math.min(1, d2 / 120) + 0.15 * Math.min(1, p.tk / 12000);
+  small.push({ e, p, cb, an, d2, comp });
+}
+const byTown = new Map();
+for (const x of small) { const k = (x.p.ay || '') + '|' + x.p.ov; const t = byTown.get(k); if (!t) byTown.set(k, { best: x, n: 1 }); else { t.n++; if (x.comp > t.best.comp) t.best = x; } }
+const towns = [...byTown.values()].sort((a, b) => b.best.comp - a.best.comp);
+const townOut = (t, i) => { const x = t.best, p = x.p; return {
+  asula: p.ay, vald: p.ov, maakond: p.mk, kandidaate: t.n, koond: +x.comp.toFixed(3), tunnus: p.t, aadress: p.adr, pindala: p.ala, ari: p.ar, tootmis: p.tt, omand: p.om,
+  liiklus: p.tk, tee: p.tn, teeKaugus: p.td, tegevuskohti1km: ctxFor(p).near(p.lat, p.lon, 1000, null), tegevuskohti2km: x.d2, lat: p.lat, lon: p.lon,
+  liidetav: p.gN > 1 ? { ala: p.gA, uksusi: p.gN } : null, parimKaubandus: [x.cb.name, x.cb.s.overall, x.cb.s.reliability, x.cb.s.components.raw.competition],
+  tyybid: x.e.sc.slice(0, 6).map((y) => [y.name, y.s.overall, y.s.components.raw.competition]),
+  ankurrentnikud: x.an.map((a) => [a.brand, a.type, a.score, a.nearestKm]),
+  ...(i < 20 ? { ketidKuni5km: brandsNear(p, 5), tegevuskohad: surround(p) } : {}) }; };
+const ind = evald.filter((e) => vacant(e) && e.p.tk != null && e.p.ala >= 10000 && outsideBig(e.p) && IND.has(e.best.id) && e.best.s.reliability >= 55)
+  .sort((a, b) => b.best.s.overall - a.best.s.overall || b.p.tk - a.p.tk).slice(0, 15).map(brief);
 const focus = [...new Map([...cand.slice(0, 12), ...strong.slice(0, 15)].map((e) => [e.p.t, e])).values()];
 const result = {
   koostatud: new Date().toISOString(), andmestik: meta.generated || null, kinnistuid: rows.length, hindamisega: evald.length,
   hooneta: rows.filter((p) => p.bN === 0 && p.bP === 0).length, liiklusega: rows.filter((p) => p.tk != null).length, kandidaate: cand.length,
   parimad: cand.slice(0, 30).map(out), tyypideKaupa: perType,
-  tugevaimadLiikluseJargi: strong.slice(0, 40).map(brief), umbrus: Object.fromEntries(focus.map((e) => [e.p.t, { aadress: e.p.adr, ankurrentnikud: anchors(e.p, 8), ...{ tegevuskohad: surround(e.p) } }])),
+  tugevaimadLiikluseJargi: strong.slice(0, 40).map(brief),
+  vaiksemadAsulad: { kandidaate: small.length, asulaid: towns.length, parimad: towns.slice(0, 40).map(townOut) }, vaiksemadToostus: ind, umbrus: Object.fromEntries(focus.map((e) => [e.p.t, { aadress: e.p.adr, ankurrentnikud: anchors(e.p, 8), ...{ tegevuskohad: surround(e.p) } }])),
 };
 const json = Buffer.from(JSON.stringify(result));
 if (plain) process.stdout.write(json);
