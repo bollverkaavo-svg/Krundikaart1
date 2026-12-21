@@ -106,6 +106,20 @@ export async function decryptPrev(base, out, pw) {
   return true;
 }
 
+export async function decryptFiles(base, out, pw, files) {
+  const raw = await readPrev(base, 'data/key.json');
+  if (!raw) throw new Error('key.json puudub');
+  const key = keyFromJson(pw, JSON.parse(raw.toString('utf8')));
+  if (!key) throw new Error('parool ei sobi lehe andmetega');
+  for (const rel of files) {
+    const blob = await readPrev(base, rel + '.enc');
+    if (!blob) { log('puudub', rel); continue; }
+    const dest = path.join(out, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, open(key, blob, rel));
+  }
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) {
   const [cmd, a, b] = process.argv.slice(2);
@@ -113,6 +127,7 @@ if (isMain) {
     const pw = password();
     if (cmd === 'encrypt' && a) encryptSite(a, pw);
     else if (cmd === 'decrypt-prev' && a && b) await decryptPrev(a, b, pw);
+    else if (cmd === 'decrypt-files' && a && b) await decryptFiles(a, b, pw, process.argv.slice(5));
     else { console.error('kasutus: encrypt <lehe kaust> | decrypt-prev <aadress|kaust> <väljund>'); process.exit(64); }
   } catch (e) { console.error('VIGA:', e.message); process.exit(1); }
 }

@@ -1,0 +1,25 @@
+name: Analüüs (krüpteeritud tulemus)
+
+# Käivitatakse käsitsi. Tulemus krüpteeritakse võtmega analysis/claude_pub.pem, nii et avalikus logis on ainult šifritekst.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Lehe andmed
+        env:
+          KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: node pipeline/crypt.mjs decrypt-files "$SITE" build/an data/parcels.json data/pois.json data/meta.json
+      - name: Analüüs
+        run: node analysis/analyze.mjs build/an
