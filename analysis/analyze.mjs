@@ -102,19 +102,38 @@ for (const t of K.TYPES) {
   perType[t.name] = evald.filter((e) => vacant(e) && e.p.tk != null).map((e) => ({ e, s: e.sc.find((x) => x.id === t.id) })).filter((x) => x.s && x.s.s.reliability >= 55)
     .sort((a, b) => b.s.s.overall - a.s.s.overall).slice(0, 3).map((x) => ({ tunnus: x.e.p.t, aadress: x.e.p.adr, vald: x.e.p.ov, pindala: x.e.p.ala, liiklus: x.e.p.tk, hinne: x.s.s.overall, usaldus: x.s.s.reliability }));
 }
+// teine vaade: tugevad kandidaadid liiklusmahu järgi (mudeli hinded on tipus lähedased, seega eristab põhinäitaja)
+const strong = evald.filter((e) => vacant(e) && e.p.tk != null && e.p.ala >= 5000 && e.best.s.reliability >= 55 && e.best.s.overall >= 90).sort((a, b) => b.p.tk - a.p.tk);
+const brief = (e) => ({ tunnus: e.p.t, aadress: e.p.adr, asula: e.p.ay, vald: e.p.ov, pindala: e.p.ala, ari: e.p.ar, tootmis: e.p.tt, liiklus: e.p.tk, teeKaugus: e.p.td, tee: e.p.tn,
+  liidetav: e.p.gN > 1 ? { ala: e.p.gA, uksusi: e.p.gN } : null, maksustamishind: e.p.tax, tyyp: e.best.name, hinne: e.best.s.overall, usaldus: e.best.s.reliability,
+  tyybid: e.sc.slice(0, 6).map((x) => [x.name, x.s.overall, x.s.components.raw.competition]) });
+// ümbrus: tegevuskohad 2 km raadiuses kategooriate kaupa koos lähimate nimedega
+function surround(p) {
+  const kx = 111320 * Math.cos(p.lat * Math.PI / 180), all = [];
+  for (let y = Math.floor((p.lat - 0.02) / CY); y <= Math.floor((p.lat + 0.02) / CY); y++)
+    for (let x = Math.floor((p.lon - 0.04) / CX); x <= Math.floor((p.lon + 0.04) / CX); x++)
+      for (const q of grid.get(y * 10000 + x) || []) { const dm = Math.hypot((q[0] - p.lat) * 111320, (q[1] - p.lon) * kx); if (dm <= 2000) all.push([dm, q]); }
+  all.sort((a, b) => a[0] - b[0]);
+  return P.cats.map((name, ci) => { const xs = all.filter((a) => a[1][2] === ci);
+    return { kategooria: name, kokku: xs.length, lahimad: xs.slice(0, 8).map(([dm, q]) => [q[3], q[5], Math.round(dm)]) }; }).filter((x) => x.kokku);
+}
+const focus = [...new Map([...cand.slice(0, 12), ...strong.slice(0, 15)].map((e) => [e.p.t, e])).values()];
 const result = {
   koostatud: new Date().toISOString(), andmestik: meta.generated || null, kinnistuid: rows.length, hindamisega: evald.length,
   hooneta: rows.filter((p) => p.bN === 0 && p.bP === 0).length, liiklusega: rows.filter((p) => p.tk != null).length, kandidaate: cand.length,
   parimad: cand.slice(0, 30).map(out), tyypideKaupa: perType,
+  tugevaimadLiikluseJargi: strong.slice(0, 40).map(brief), umbrus: Object.fromEntries(focus.map((e) => [e.p.t, { aadress: e.p.adr, ankurrentnikud: anchors(e.p, 8), ...{ tegevuskohad: surround(e.p) } }])),
 };
 const json = Buffer.from(JSON.stringify(result));
-if (plain) { process.stdout.write(json); process.exit(0); }
-const pub = fs.readFileSync(new URL('./claude_pub.pem', import.meta.url), 'utf8');
-const aes = randomBytes(32), iv = randomBytes(12), ci = createCipheriv('aes-256-gcm', aes, iv);
-const ct = Buffer.concat([ci.update(zlib.gzipSync(json, { level: 9 })), ci.final()]);
-const blob = JSON.stringify({ ek: publicEncrypt({ key: pub, oaepHash: 'sha256', padding: constants.RSA_PKCS1_OAEP_PADDING }, aes).toString('base64'),
-  iv: iv.toString('base64'), tag: ci.getAuthTag().toString('base64'), ct: ct.toString('base64') });
-const b64 = Buffer.from(blob).toString('base64');
-console.log('ANALÜÜS: kandidaate', cand.length, '| krüpteeritud tulemus', b64.length, 'märki');
-for (let i = 0; i < b64.length; i += 3000) console.log('KKA' + String(i / 3000).padStart(3, '0') + ':' + b64.slice(i, i + 3000));
-console.log('KKA-LÕPP');
+if (plain) process.stdout.write(json);
+else {
+  const pub = fs.readFileSync(new URL('./claude_pub.pem', import.meta.url), 'utf8');
+  const aes = randomBytes(32), iv = randomBytes(12), ci = createCipheriv('aes-256-gcm', aes, iv);
+  const ct = Buffer.concat([ci.update(zlib.gzipSync(json, { level: 9 })), ci.final()]);
+  const blob = JSON.stringify({ ek: publicEncrypt({ key: pub, oaepHash: 'sha256', padding: constants.RSA_PKCS1_OAEP_PADDING }, aes).toString('base64'),
+    iv: iv.toString('base64'), tag: ci.getAuthTag().toString('base64'), ct: ct.toString('base64') });
+  const b64 = Buffer.from(blob).toString('base64');
+  console.log('ANALÜÜS: kandidaate', cand.length, '| krüpteeritud tulemus', b64.length, 'märki');
+  for (let i = 0; i < b64.length; i += 3000) console.log('KKA' + String(i / 3000).padStart(3, '0') + ':' + b64.slice(i, i + 3000));
+  console.log('KKA-LÕPP');
+}
