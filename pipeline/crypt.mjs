@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const ITER = 600000;
-const PREV_FILES = ['data/state/cadastre.json.gz', 'data/meta.json', 'data/changes.json', 'data/pois.json'];
+const PREV_FILES = ['data/state/cadastre.json.gz', 'data/state/layers.json.gz', 'data/meta.json', 'data/changes.json', 'data/pois.json', 'data/traffic.json'];
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 export function password(env = process.env) {

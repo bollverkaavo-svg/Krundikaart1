@@ -71,6 +71,14 @@ dialog{border:0;border-radius:16px;padding:0;width:min(760px,calc(100vw - 20px))
 .ok{color:var(--g);font-weight:700}.dif{color:var(--bad);font-weight:700}
 .ul{margin:6px 0 0;padding-left:18px}.ul li{margin:2px 0}
 .box{overflow-x:auto}.box table.t{font-size:12.5px}.box table.t th,.box table.t td{padding:5px 3px}
+.ptog{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ptog button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border:1.5px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut)}
+.ptog button i{width:11px;height:11px;border-radius:50%;opacity:.35}.ptog button[aria-pressed=true]{border-color:var(--g);background:var(--gbg);color:var(--ink)}.ptog button[aria-pressed=true] i{opacity:1}
+.switch{display:flex;align-items:center;gap:10px;margin:10px 0 2px;font-size:14px;font-weight:600;cursor:pointer;user-select:none}.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch span{width:40px;height:24px;border-radius:12px;background:#c9d1cd;position:relative;flex:none;transition:background .15s}.switch span::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
+.switch input:checked+span{background:var(--g)}.switch input:checked+span::after{left:19px}.switch input:focus-visible+span{outline:3px solid color-mix(in srgb,var(--g) 55%,transparent);outline-offset:2px}
+.anc{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}.anc:first-of-type{border-top:0}.anc b{font-size:15px}.anc .n{font-weight:800;color:var(--g);font-size:15px}.anc small{grid-column:2/4;color:var(--mut);font-size:12.5px;line-height:1.35}
+.anc .r{width:26px;height:26px;border-radius:50%;background:var(--gbg);color:var(--g);font-weight:800;display:grid;place-items:center;font-size:13px}
+.chip.ok2{background:#e3f3e8;color:#17663a}.chip.anc1{background:#fff1dc;color:#8a5300}
 .legend{position:absolute;left:10px;bottom:30px;z-index:800;background:#fffffff0;border-radius:10px;box-shadow:0 2px 8px #0002;padding:5px 9px;font-size:12px;display:flex;gap:4px 10px;flex-wrap:wrap;max-width:calc(100% - 90px)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .leaflet-popup-content{font:13px/1.4 Figtree,system-ui,sans-serif}
@@ -109,15 +117,17 @@ dialog{border:0;border-radius:16px;padding:0;width:min(760px,calc(100vw - 20px))
     <div class="mobileToggle"><button type="button" data-mode="kinnistud">Kinnistud</button><button type="button" data-mode="piirkonnad">Piirkonnad</button><button type="button" data-mode="ettevotted">Ettevõtted</button><a class="chip" id="wsLink2" target="_blank" rel="noopener" style="align-self:center">Minu projektid</a></div>
     <section id="vList">
       <div class="lh" style="margin-top:0"><h2>Kinnistute otsing</h2><button type="button" class="lnk" id="reset">Lähtesta</button></div>
-      <div class="seg" role="group" aria-label="Sihtotstarve" id="fPurpose"><button type="button" data-v="all" aria-pressed="true">Kõik</button><button type="button" data-v="ari" aria-pressed="false">Ärimaa</button><button type="button" data-v="toot" aria-pressed="false">Tootmismaa</button><button type="button" data-v="both" aria-pressed="false">Äri + tootmine</button></div>
+      <div class="ptog" role="group" aria-label="Sihtotstarve" id="fPurpose"><button type="button" data-v="ari" aria-pressed="true"><i style="background:#0f7a55"></i>Ärimaa</button><button type="button" data-v="toot" aria-pressed="true"><i style="background:#2a62c9"></i>Tootmismaa</button></div>
       <div class="grid2" style="margin-top:8px">
         <label class="f">Pindala alates, m²<input id="fAmin" inputmode="numeric" placeholder="Kõik"></label>
-        <label class="f">Pindala kuni, m²<input id="fAmax" inputmode="numeric" placeholder="Kõik"></label>
+        <label class="f">Liiklus alates<input id="fTraffic" inputmode="numeric" placeholder="sõidukit/ööp" title="Aasta keskmine sõidukite arv ööpäevas lähimal suuremal teel (≤ 500 m)"></label>
         <label class="f">Maakond<select id="fMk"><option value="">Kõik maakonnad</option></select></label>
         <label class="f">Vald või linn<select id="fOv"><option value="">Kõik</option></select></label>
       </div>
+      <label class="switch"><input id="fEmpty" type="checkbox" role="switch"><span></span>Ainult hooneta kinnistud</label>
       <details class="more"><summary>Lisafiltrid</summary>
         <div class="grid2">
+          <label class="f">Pindala kuni, m²<input id="fAmax" inputmode="numeric" placeholder="Kõik"></label>
           <label class="f">Sihtotstarbe osakaal vähemalt, %<input id="fShare" inputmode="numeric" placeholder="0"></label>
           <label class="f">Omandivorm<select id="fOm"><option value="">Kõik</option></select></label>
           <label class="f">Kuju: täituvus vähemalt, %<input id="fRect" inputmode="numeric" placeholder="0"></label>
@@ -127,7 +137,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(760px,calc(100vw - 20px))
       </details>
       <div class="grid2" style="margin-top:6px">
         <label class="f">Hinda arendustüübi järgi<select id="fType"></select></label>
-        <label class="f">Järjesta<select id="fSort"><option value="score">Sobivus</option><option value="areaD">Suuremad</option><option value="areaA">Väiksemad</option><option value="group">Liidetav ala</option><option value="tax">Maksustamishind €/m²</option></select></label>
+        <label class="f">Järjesta<select id="fSort"><option value="score">Sobivus</option><option value="areaD">Suuremad</option><option value="areaA">Väiksemad</option><option value="traffic">Liiklus</option><option value="group">Liidetav ala</option><option value="tax">Maksustamishind €/m²</option></select></label>
       </div>
       <div class="row" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" id="weightsBtn">Kaalud</button><button type="button" id="saveFilter">Salvesta filter</button><select id="savedFilters" aria-label="Salvestatud filtrid" style="flex:1 1 160px;width:auto"><option value="">Salvestatud filtrid</option></select><button type="button" id="shareBtn" class="lnk">Kopeeri link</button></div>
       <div class="lh"><h2 id="count">Laadin…</h2><button type="button" class="lnk" id="csvBtn">CSV</button></div>
@@ -139,7 +149,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(760px,calc(100vw - 20px))
     <section id="vBrands" hidden></section>
   </aside>
   <div id="map" role="region" aria-label="Kinnistute kaart"></div>
-  <div class="mapctl"><div class="seg" role="group" aria-label="Aluskaart" style="box-shadow:0 2px 8px #0002"><button type="button" data-base="kaart" aria-pressed="true">Kaart</button><button type="button" data-base="foto" aria-pressed="false">Ortofoto</button></div><button type="button" id="tgCad" aria-pressed="true">Kõik katastripiirid</button><button type="button" id="tgPoi" aria-pressed="false">Tegevuskohad</button></div>
+  <div class="mapctl"><div class="seg" role="group" aria-label="Aluskaart" style="box-shadow:0 2px 8px #0002"><button type="button" data-base="kaart" aria-pressed="true">Kaart</button><button type="button" data-base="foto" aria-pressed="false">Ortofoto</button></div><button type="button" id="tgCad" aria-pressed="true">Kõik katastripiirid</button><button type="button" id="tgTraffic" aria-pressed="false">Liiklus</button><button type="button" id="tgPoi" aria-pressed="false">Poed ja teenused</button></div>
 </main>
 <div class="loading" id="loading">Laadin ametlikke andmeid…</div>
 <dialog id="dStatus" aria-labelledby="dStatusT"><div class="dh"><h2 id="dStatusT">Andmed ja nende seis</h2><button type="button" class="lnk" data-close>Sulge</button></div><div class="db" id="statusBody"></div></dialog>

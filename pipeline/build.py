@@ -16,6 +16,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geo  # noqa: E402
+import layers as lay  # noqa: E402
 
 WFS = "https://gsavalik.envir.ee/geoserver/kataster/ows"
 LAYER = "kataster:ky_kehtiv"
@@ -197,7 +198,7 @@ def shares(p):
     return ar, tt, ", ".join(other)
 
 
-def build_outputs(state):
+def build_outputs(state, ext=None):
     """Arvutab tuletatud näitajad ja koostab lehe andmed."""
     keys = sorted(state)
     polys_l = {t: geo.polygons(state[t]["g"]) for t in keys}
@@ -208,6 +209,8 @@ def build_outputs(state):
         g = grp[t]
         garea[g] = garea.get(g, 0) + (state[t]["p"].get("pindala") or 0)
         gcount[g] = gcount.get(g, 0) + 1
+    ext = ext or {}
+    tr, bu = ext.get("traffic") or {}, ext.get("buildings") or {}
     look = {"mk": [], "ov": [], "ay": [], "om": []}
     li = {k: {} for k in look}
 
@@ -236,7 +239,8 @@ def build_outputs(state):
                      ar, tt, other, p.get("pindala"), ix("om", p.get("omvorm")), p.get("kinnistu") or "",
                      p.get("maks_hind"), (p.get("muudet") or "")[:10], (p.get("registr") or "")[:10],
                      round(lat, 6) if lat else None, round(lon, 6) if lon else None, pp, rect, short,
-                     sorted(pos[o] for o in nb.get(t, ())), garea[g] if gcount[g] > 1 else None, gcount[g]])
+                     sorted(pos[o] for o in nb.get(t, ())), garea[g] if gcount[g] > 1 else None, gcount[g]]
+                    + (list(tr[t]) if t in tr else [None, None, None]) + (list(bu[t]) if t in bu else [None, None, None]))
         if polys:
             simp = []
             for poly in polys:
@@ -250,14 +254,15 @@ def build_outputs(state):
             geoms[mk]["g"].append(simp)
     cols = ["tunnus", "aadress", "ay", "ov", "mk", "ari", "tootmis", "muud", "pindala", "omvorm", "registriosa",
             "maksustamishind", "muudet", "registreeritud", "lat", "lon", "kompaktsus", "taituvus", "lyhemKylg",
-            "naabrid", "grupiPindala", "grupiArv"]
+            "naabrid", "grupiPindala", "grupiArv", "liiklus", "teeKaugus", "tee", "hooneid", "hooneala", "hooneidOsaliselt"]
     bbox = {}
     for r in rows:
         if r[14] is None:
             continue
         b = bbox.setdefault(r[4], [r[15], r[14], r[15], r[14]])
         b[0], b[1], b[2], b[3] = min(b[0], r[15]), min(b[1], r[14]), max(b[2], r[15]), max(b[3], r[14])
-    return {"cols": cols, "rows": rows, **look, "mkBbox": bbox}, geoms
+    return {"cols": cols, "rows": rows, **look, "tee": ext.get("roads") or [], "mkBbox": bbox,
+            "layers": {"traffic": bool(tr), "buildings": bool(bu)}}, geoms
 
 
 # ---------------- OpenStreetMap tegevuskohad ----------------
@@ -372,8 +377,16 @@ def main(argv=None, fetch=None, pois_raw=None):
         for e in errs:
             log("KONTROLL EBAÕNNESTUS:", e)
         raise SystemExit(2)
-    data, geoms = build_outputs(state)
+    lprev = read_prev(a.prev_url, "data/state/layers.json.gz", gz=True) or {}
+    test = fetch is not None
+    ext, tmap, lmetas, lstate = lay.update(state, lprev, full, http, log, now_iso(), fetch=fetch if test else None,
+                                           min_segments=1 if test else 1000, min_buildings=1 if test else 500000)
+    data, geoms = build_outputs(state, ext)
     out = os.path.join(a.out, "data")
+    write_json(os.path.join(out, "state", "layers.json.gz"), lstate, gz=True)
+    tmap = tmap or read_prev(a.prev_url, "data/traffic.json")
+    if tmap:
+        write_json(os.path.join(out, "traffic.json"), tmap)
     write_json(os.path.join(out, "parcels.json"), data)
     for mk, g in geoms.items():
         write_json(os.path.join(out, "geom", f"{mk}.json"), g)
@@ -431,6 +444,7 @@ def main(argv=None, fetch=None, pois_raw=None):
             else:
                 poi_layer["status"] = "puudub"
     layers.append(poi_layer)
+    layers.extend(lmetas)
     layers.append({"id": "basemap", "name": "Aluskaart ja ortofoto", "source": "Maa- ja Ruumiamet",
                    "url": "https://geoportaal.maaamet.ee/", "status": "ok", "live": True,
                    "coverage": "Paanid laaditakse otse ametlikust teenusest"})

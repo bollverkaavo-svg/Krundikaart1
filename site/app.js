@@ -20,7 +20,9 @@
     SOTSIAALMAA: 'Sotsiaalmaa', RIIGIKAITSEMAA: 'Riigikaitsemaa', TURBATOOSTUSMAA: 'Turbatööstusmaa', SIHTOTSTARBETA_MAA: 'Sihtotstarbeta maa' };
   var COLOR = { ari: '#0f7a55', toot: '#2a62c9', both: '#7b3fb5', other: '#6b7570' };
   var POI_COL = ['#d9480f', '#8f5b00', '#495057', '#c2255c', '#2f9e44', '#1971c2', '#7048e8', '#868e96'];
-  var DEF = { purpose: 'all', amin: '', amax: '', mk: '', ov: '', share: '', om: '', rect: '', group: '', view: false, type: '', sort: 'score' };
+  var DEF = { purpose: 'all', amin: '', amax: '', traffic: '', empty: false, mk: '', ov: '', share: '', om: '', rect: '', group: '', view: false, type: '', sort: 'score' };
+  var TCLS = [[25000, '#6d1a36', 5.5], [12000, '#b4232c', 4.5], [6000, '#eb5757', 3.6], [3000, '#f2994a', 2.8], [1000, '#e5b32f', 2.2], [0, '#9aa5b1', 1.6]];
+  function tcls(k) { for (var i = 0; i < TCLS.length; i++) if (k >= TCLS[i][0]) return TCLS[i]; return TCLS[TCLS.length - 1]; }
 
   var S = { rows: [], byT: new Map(), list: [], f: Object.assign({}, DEF), mode: 'kinnistud', sel: null, hov: null, limit: 200,
     geom: Object.create(null), geomState: {}, pois: null, poiGrid: null, poiOn: false, cadOn: true, base: 'kaart',
@@ -240,7 +242,9 @@
       var p = { i: i, t: r[c.tunnus], adr: r[c.aadress] || '', ay: L(d.ay, r[c.ay]), ov: L(d.ov, r[c.ov]), mk: L(d.mk, r[c.mk]), mki: r[c.mk],
         ar: r[c.ari] || 0, tt: r[c.tootmis] || 0, muud: r[c.muud] || '', ala: r[c.pindala], om: L(d.om, r[c.omvorm]), kin: r[c.registriosa] || '',
         tax: r[c.maksustamishind], muudet: r[c.muudet] || '', reg: r[c.registreeritud] || '', lat: r[c.lat], lon: r[c.lon],
-        pp: r[c.kompaktsus], rect: r[c.taituvus], short: r[c.lyhemKylg], nb: r[c.naabrid] || [], gA: r[c.grupiPindala], gN: r[c.grupiArv] || 1 };
+        pp: r[c.kompaktsus], rect: r[c.taituvus], short: r[c.lyhemKylg], nb: r[c.naabrid] || [], gA: r[c.grupiPindala], gN: r[c.grupiArv] || 1,
+        tk: c.liiklus != null ? r[c.liiklus] : null, td: c.teeKaugus != null ? r[c.teeKaugus] : null, tn: c.tee != null && r[c.tee] != null ? (d.tee || [])[r[c.tee]] || '' : '',
+        bN: c.hooneid != null ? r[c.hooneid] : null, bA: c.hooneala != null ? r[c.hooneala] : null, bP: c.hooneidOsaliselt != null ? r[c.hooneidOsaliselt] : null };
       if (p.lat != null) p.my = mercY(p.lat);
       return p;
     });
@@ -273,7 +277,7 @@
     if (S.poisP) return S.poisP;
     S.poisP = getData('data/pois.json', 90000).then(function (d) {
       S.pois = d; S.poiGrid = gridOf(d.rows, function (r) { return r[0]; }, function (r) { return r[1]; });
-      NEAR = {}; SC.key = ''; S.bstats = null;
+      NEAR = {}; SC.key = ''; S.bstats = null; AN = null;
       if (map && map.attributionControl) map.attributionControl.addAttribution(OSM_ATT);
       sortList(); renderList(); schedDraw(); renderLegend();
       if (S.sel && S.mode === 'kinnistud') showDetail(S.sel);
@@ -309,7 +313,7 @@
 
   // ---------------- filtrid ----------------
   function filterRows(opt) {
-    var f = S.f, out = [], amin = num(f.amin), amax = num(f.amax), share = num(f.share), rect = num(f.rect) / 100, grp = num(f.group);
+    var f = S.f, out = [], amin = num(f.amin), amax = num(f.amax), share = num(f.share), rect = num(f.rect) / 100, grp = num(f.group), tmin = num(f.traffic), unkT = 0, unkB = 0;
     var region = !(opt && opt.region === false), vb = f.view && map && !(opt && opt.view === false) ? map.getBounds() : null, unknown = 0;
     for (var i = 0; i < S.rows.length; i++) {
       var p = S.rows[i];
@@ -317,6 +321,8 @@
       if (f.purpose === 'toot' && !(p.tt > 0)) continue;
       if (f.purpose === 'both' && !(p.ar > 0 && p.tt > 0)) continue;
       if (amin > 0 && !(p.ala >= amin)) continue;
+      if (tmin > 0) { if (p.tk == null) { unkT++; continue; } if (p.tk < tmin) continue; }
+      if (f.empty) { if (p.bN == null) { unkB++; continue; } if (p.bN > 0 || p.bP > 0) continue; }
       if (amax > 0 && !(p.ala <= amax)) continue;
       if (region && f.mk && p.mk !== f.mk) continue;
       if (region && f.ov && p.ov !== f.ov) continue;
@@ -327,7 +333,7 @@
       if (vb && !(p.lat != null && vb.contains([p.lat, p.lon]))) continue;
       out.push(p);
     }
-    if (!opt) S.unknownOut = unknown;
+    if (!opt) { S.unknownOut = unknown; S.unknownT = unkT; S.unknownB = unkB; }
     return out;
   }
   function sortList() {
@@ -340,6 +346,7 @@
       L.sort(function (a, b) { var x = v[a.i], y = v[b.i]; if (isNaN(x)) return isNaN(y) ? byArea(a, b) : 1; if (isNaN(y)) return -1; return y - x || byArea(a, b); });
     } else if (s === 'areaA') L.sort(function (a, b) { return (a.ala || 0) - (b.ala || 0); });
     else if (s === 'group') L.sort(function (a, b) { return ((b.gN > 1 ? b.gA : b.ala) || 0) - ((a.gN > 1 ? a.gA : a.ala) || 0) || byArea(a, b); });
+    else if (s === 'traffic') L.sort(function (a, b) { return (b.tk == null ? -1 : b.tk) - (a.tk == null ? -1 : a.tk) || byArea(a, b); });
     else if (s === 'tax') L.sort(function (a, b) {
       var x = a.tax > 0 && a.ala > 0 ? a.tax / a.ala : Infinity, y = b.tax > 0 && b.ala > 0 ? b.tax / b.ala : Infinity;
       return x - y || byArea(a, b);
@@ -351,6 +358,13 @@
     S.list = filterRows();
     sortList();
     S.grid = gridOf(S.list, function (p) { return p.lat; }, function (p) { return p.lon; });
+    var bub = {};
+    S.list.forEach(function (p) {
+      if (p.lat == null) return;
+      var g = bub[p.mk] || (bub[p.mk] = { mk: p.mk, n: 0, la: 0, lo: 0, s: 90, w: 180, nn: -90, e: -180 });
+      g.n++; g.la += p.lat; g.lo += p.lon; g.s = Math.min(g.s, p.lat); g.nn = Math.max(g.nn, p.lat); g.w = Math.min(g.w, p.lon); g.e = Math.max(g.e, p.lon);
+    });
+    S.bubbles = Object.keys(bub).map(function (k) { var g = bub[k]; g.lat = g.la / g.n; g.lon = g.lo / g.n; g.my = mercY(g.lat); return g; });
     renderList(); renderChips(); schedDraw(); writeHash();
     if (S.mode === 'piirkonnad') renderRegions();
     if (S.mode === 'ettevotted') renderBrandPanel();
@@ -367,6 +381,8 @@
     }
     cnt.innerHTML = NF.format(S.list.length) + ' kinnistut <span class="src">/ ' + NF.format(S.rows.length) + '</span>';
     if (S.unknownOut) h += '<p class="src">' + NF.format(S.unknownOut) + ' üksust jäi kujufiltrist välja, sest nende kuju ei saanud arvutada.</p>';
+    if (S.unknownT) h += '<p class="src">' + NF.format(S.unknownT) + ' kinnistut jäi liiklusfiltrist välja: 500 m piires pole liiklusloendusega teed.</p>';
+    if (S.unknownB) h += '<p class="src">' + NF.format(S.unknownB) + ' kinnistu hoonestus on teadmata (piir muutus pärast hoonete analüüsi).</p>';
     if (S.f.sort === 'score' && !t) h += '<p class="src">Sobivuse järjestuseks vali arendustüüp. Seni on järjestus suuruse järgi.</p>';
     S.list.slice(0, S.limit).forEach(function (p) { h += itemHtml(p, t); });
     if (S.list.length > S.limit) h += '<button type="button" class="morebtn" id="more">Näita veel ' + NF.format(Math.min(200, S.list.length - S.limit)) + '</button>';
@@ -377,12 +393,16 @@
     var sc = t ? rowScore(p, t, SC.key ? SC : null) : NaN;
     return '<button type="button" class="item" data-i="' + p.i + '"><span><b>' + esc(p.adr || p.t) + '</b><br><small>' +
       esc([p.ay, p.ov].filter(Boolean).join(', ')) + ' · ' + esc(p.t) + '</small><span class="chips">' + purposeChips(p) +
-      '<span class="chip m">' + esc(size(p.ala)) + '</span>' + (p.gN > 1 ? '<span class="chip m">liidetav ' + esc(size(p.gA)) + '</span>' : '') +
+      '<span class="chip m">' + esc(size(p.ala)) + '</span>' + (p.tk != null ? '<span class="chip m" title="Liiklus: ' + esc(p.tn) + '">' + NF.format(p.tk) + ' / ööp</span>' : '') +
+      (p.bN === 0 && p.bP === 0 ? '<span class="chip ok2">Hooneta</span>' : p.bN > 0 ? '<span class="chip m">' + p.bN + (p.bN === 1 ? ' hoone' : ' hoonet') + '</span>' : '') +
+      (p.gN > 1 ? '<span class="chip m">liidetav ' + esc(size(p.gA)) + '</span>' : '') + anchorChip(p) +
       '</span></span>' + (t ? '<span class="sc" title="Sobivus: ' + esc(t.name) + '">' + (isNaN(sc) ? '—' : Math.round(sc)) + '<small>usaldus ' + SC.r[p.i] + '%</small></span>' : '<span></span>') + '</button>';
   }
   function renderChips() {
     var f = S.f, c = [];
-    if (f.purpose !== 'all') c.push(['purpose', { ari: 'Ärimaa', toot: 'Tootmismaa', both: 'Äri + tootmine' }[f.purpose]]);
+    if (f.purpose !== 'all') c.push(['purpose', { ari: 'ainult ärimaa', toot: 'ainult tootmismaa', both: 'äri ja tootmine koos' }[f.purpose]]);
+    if (num(f.traffic) > 0) c.push(['traffic', 'liiklus ≥ ' + NF.format(num(f.traffic)) + ' / ööp']);
+    if (f.empty) c.push(['empty', 'hooneta']);
     if (num(f.amin) > 0) c.push(['amin', 'vähemalt ' + size(num(f.amin))]);
     if (num(f.amax) > 0) c.push(['amax', 'kuni ' + size(num(f.amax))]);
     if (f.mk) c.push(['mk', f.mk]);
@@ -409,8 +429,9 @@
   }
   function syncControls() {
     var f = S.f;
-    document.querySelectorAll('#fPurpose [data-v]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === f.purpose)); });
-    ['amin', 'amax', 'share', 'rect', 'group'].forEach(function (k) { $('f' + k.charAt(0).toUpperCase() + k.slice(1)).value = f[k]; });
+    document.querySelectorAll('#fPurpose [data-v]').forEach(function (b) { b.setAttribute('aria-pressed', String(f.purpose === 'all' || f.purpose === 'both' || b.dataset.v === f.purpose)); });
+    $('fEmpty').checked = !!f.empty;
+    ['amin', 'amax', 'traffic', 'share', 'rect', 'group'].forEach(function (k) { $('f' + k.charAt(0).toUpperCase() + k.slice(1)).value = f[k]; });
     $('fMk').value = f.mk; fillOv();
     $('fOm').value = f.om; $('fType').value = f.type; $('fSort').value = f.sort; $('fView').checked = !!f.view;
   }
@@ -543,6 +564,16 @@
     return kv('Tegevuskohad 1 km', list.length ? list.length + ' <span class="src">(' + esc(catTxt) + ')</span>' : '0 <span class="src">OpenStreetMapis märgitud kohti pole</span>') +
       (list.length ? kv('Lähimad', list.slice(0, 4).map(function (x) { return esc(x[1][3]) + ' <span class="src">' + n0(x[0]) + ' m</span>'; }).join('<br>')) : '');
   }
+  function trafficKv(p) {
+    var has = S.data && S.data.layers && S.data.layers.traffic;
+    return kv('Liiklus', p.tk != null ? NF.format(p.tk) + ' sõidukit ööpäevas <span class="src">' + esc(p.tn || 'tee') + ', ' + (p.td ? n0(p.td) + ' m kaugusel' : 'krundi piiril') + '</span>' : has ? '<span class="src">500 m piires pole liiklusloendusega teed</span>' : '<span class="src">andmed puuduvad</span>');
+  }
+  function buildingKv(p) {
+    if (p.bN == null) return kv('Hooned', '<span class="src">' + (S.data && S.data.layers && S.data.layers.buildings ? 'teadmata (piir muutus pärast hoonete analüüsi)' : 'andmed puuduvad') + '</span>');
+    if (!p.bN && !p.bP) return kv('Hooned', '<b>Hooneta</b> <span class="src">ETAK-is pole kinnistul hooneid</span>');
+    return kv('Hooned', (p.bN ? p.bN + (p.bN === 1 ? ' hoone' : ' hoonet') + ', hoonealune ≈ ' + m2(p.bA) + (p.ala > 0 ? ' (' + Math.round(100 * p.bA / p.ala) + ' %)' : '') : '') +
+      (p.bP ? '<br><span class="src">' + p.bP + (p.bP === 1 ? ' naaberhoone ulatub' : ' naaberhoonet ulatuvad') + ' kinnistule</span>' : ''));
+  }
   function scoreTable(p) {
     var arr = KKScore.TYPES.map(function (t) { return { t: t, s: scoreOf(p, t) }; });
     arr.sort(function (a, b) { return (b.s.overall == null ? -1 : b.s.overall) - (a.s.overall == null ? -1 : a.s.overall); });
@@ -577,10 +608,11 @@
         kv('Lühem külg', p.short != null ? '≈ ' + n0(p.short) + ' m' : '—') +
         kv('Kompaktsus', p.pp != null ? pct1(p.pp) : '—') +
         kv('Naaberüksused', p.nb.length ? p.nb.length + ' äri- või tootmismaa üksust' : 'äri- või tootmismaa naabreid pole') +
-        kv('Liidetav ala', p.gN > 1 ? size(p.gA) + ' <span class="src">' + p.gN + ' üksust</span>' : '—') + poiInfo(p) + '</dl>' +
+        kv('Liidetav ala', p.gN > 1 ? size(p.gA) + ' <span class="src">' + p.gN + ' üksust</span>' : '—') + trafficKv(p) + buildingKv(p) + poiInfo(p) + '</dl>' +
         (p.nb.length ? '<div class="links">' + p.nb.slice(0, 12).map(function (i) { var q = S.rows[i]; return q ? '<a href="#p=' + encodeURIComponent(q.t) + '" data-sel="' + i + '">' + esc(q.adr || q.t) + '</a>' : ''; }).join('') + '</div>' : '') +
         '<div class="src">Arvutatud katastri geomeetriast. Naaber on ühise piiripunktiga äri- või tootmismaa üksus.</div></div>';
     } else if (p.lat != null) h += '<div class="box calc"><h3 style="margin-top:0">Arvutatud näitajad</h3><dl class="kv">' + poiInfo(p) + '</dl></div>';
+    h += anchorBox(p);
     h += '<div class="box"><h3 style="margin-top:0">Sobivus arendustüüpide kaupa</h3>' + scoreTable(p) +
       '<div class="src">Hinne arvestab ainult näitajaid, mille andmed on olemas. Usaldus näitab, kui suure osa kaaludest andmed katavad. Vali tüüp, et järjestada loend selle järgi.</div></div>';
     h += '<div class="box unk"><h3 style="margin-top:0">Andmed puuduvad</h3><ul class="ul">' +
@@ -825,11 +857,11 @@
     if (!S.list.length) { toast('Loend on tühi'); return; }
     var t = curType(), w = t && weightsOf(t);
     var head = ['Katastritunnus', 'Aadress', 'Asustusüksus', 'Omavalitsus', 'Maakond', 'Ärimaa %', 'Tootmismaa %', 'Muud sihtotstarbed', 'Pindala m²', 'Omandivorm',
-      'Kinnistu registriosa', 'Maksustamishind € (avaandmete väli)', 'Kompaktsus', 'Kuju täituvus', 'Lühem külg m', 'Liidetav ala m²', 'Liidetavaid üksusi', 'Katastris muudetud', 'Laiuskraad', 'Pikkuskraad'];
+      'Kinnistu registriosa', 'Maksustamishind € (avaandmete väli)', 'Kompaktsus', 'Kuju täituvus', 'Lühem külg m', 'Liidetav ala m²', 'Liidetavaid üksusi', 'Liiklus, sõidukit ööpäevas', 'Kaugus teest m', 'Tee', 'Hooneid', 'Hoonealune m²', 'Naaberhooneid ulatub', 'Katastris muudetud', 'Laiuskraad', 'Pikkuskraad'];
     if (t) head.push('Sobivus: ' + t.name + ' %', 'Asukoht %', 'Arendus %', 'Hinde usaldus %');
     var lines = [head.map(csvCell).join(';')];
     S.list.forEach(function (p) {
-      var r = [p.t, p.adr, p.ay, p.ov, p.mk, p.ar, p.tt, p.muud, p.ala, p.om, p.kin, p.tax, p.pp, p.rect, p.short, p.gN > 1 ? p.gA : null, p.gN, p.muudet, p.lat, p.lon];
+      var r = [p.t, p.adr, p.ay, p.ov, p.mk, p.ar, p.tt, p.muud, p.ala, p.om, p.kin, p.tax, p.pp, p.rect, p.short, p.gN > 1 ? p.gA : null, p.gN, p.tk, p.td, p.tn, p.bN, p.bA, p.bP, p.muudet, p.lat, p.lon];
       if (t) { var s = scoreOf(p, t, w); r.push(s.overall, s.loc, s.dev, s.reliability); }
       lines.push(r.map(csvCell).join(';'));
     });
@@ -903,11 +935,107 @@
     map.on('mousemove', debounce(function (e) { map.getContainer().style.cursor = hitParcel(e.containerPoint) ? 'pointer' : ''; }, 40));
     schedDraw();
   }
+  function loadTraffic() {
+    if (S.trafficP) return S.trafficP;
+    S.trafficP = getData('data/traffic.json', 90000).then(function (d) {
+      S.traffic = d.rows.map(function (r) {
+        var c = r[2], xs = [], ys = [], s = 90, n = -90, w = 180, e = -180;
+        for (var i = 0; i < c.length; i += 2) { xs.push(c[i]); ys.push(mercY(c[i + 1])); w = Math.min(w, c[i]); e = Math.max(e, c[i]); s = Math.min(s, c[i + 1]); n = Math.max(n, c[i + 1]); }
+        return { k: r[0], n: d.names[r[1]] || '', xs: xs, ys: ys, bb: [s, w, n, e] };
+      }).sort(function (a, b) { return a.k - b.k; });
+      renderLegend(); schedDraw();
+    }, function () { S.trafficErr = true; renderLegend(); toast('Liiklusandmeid ei õnnestunud laadida'); });
+    return S.trafficP;
+  }
+  function drawTraffic(b, z) {
+    g2.lineCap = 'round'; g2.lineJoin = 'round';
+    var f = z >= 14 ? 1.5 : z >= 12 ? 1.15 : z <= 9 ? 0.6 : 0.85;
+    S.traffic.forEach(function (r) {
+      if (z <= 9 && r.k < 3000) return;
+      if (r.bb[2] < b.s || r.bb[0] > b.n || r.bb[3] < b.w || r.bb[1] > b.e) return;
+      var c = tcls(r.k);
+      g2.beginPath();
+      for (var i = 0; i < r.xs.length; i++) { var x = PJ.x0 + PJ.ax * (r.xs[i] - PJ.lon0), y = PJ.y0 + PJ.ay * (r.ys[i] - PJ.my0); if (i) g2.lineTo(x, y); else g2.moveTo(x, y); }
+      g2.strokeStyle = c[1]; g2.globalAlpha = 0.9; g2.lineWidth = c[2] * f; g2.stroke(); g2.globalAlpha = 1;
+    });
+  }
+  function hitTraffic(cp) {
+    var best = null, bd = 81, ll = map.containerPointToLatLng(cp), tol = 0.01;
+    S.traffic.forEach(function (r) {
+      if (ll.lat < r.bb[0] - tol || ll.lat > r.bb[2] + tol || ll.lng < r.bb[1] - tol * 2 || ll.lng > r.bb[3] + tol * 2) return;
+      for (var i = 1; i < r.xs.length; i++) {
+        var x1 = PJ.x0 + PJ.ax * (r.xs[i - 1] - PJ.lon0), y1 = PJ.y0 + PJ.ay * (r.ys[i - 1] - PJ.my0), x2 = PJ.x0 + PJ.ax * (r.xs[i] - PJ.lon0), y2 = PJ.y0 + PJ.ay * (r.ys[i] - PJ.my0);
+        var dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((cp.x - x1) * dx + (cp.y - y1) * dy) / L2)) : 0;
+        var ex = x1 + t * dx - cp.x, ey = y1 + t * dy - cp.y, d = ex * ex + ey * ey;
+        if (d < bd) { bd = d; best = r; }
+      }
+    });
+    return best;
+  }
+  // ---------------- ankurrentnikud ----------------
+  // Kategooria → arendustüüp, mille järgi hinnatakse krundi sobivust brändi tüüpilisele asukohale.
+  var ANCHOR_TYPE = { 0: 'toidupood', 1: 'ehitus', 2: 'tankla', 3: 'kiirtoit', 4: 'arihoone', 5: 'arihoone', 7: 'arihoone' }, AN = null;
+  function anchorProfiles() {
+    if (AN || !S.pois) return AN;
+    var P = S.pois, by = new Map();
+    P.rows.forEach(function (r) { if (!(r[4] >= 0)) return; var a = by.get(r[4]); if (!a) by.set(r[4], a = []); a.push(r); });
+    AN = [];
+    by.forEach(function (pts, id) {
+      if (pts.length < 3) return;
+      var cats = {};
+      pts.forEach(function (r) { cats[r[2]] = (cats[r[2]] || 0) + 1; });
+      var cat = +Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; })[0], type = ANCHOR_TYPE[cat];
+      if (!type) return;
+      var nn = pts.map(function (a) { var m = Infinity; pts.forEach(function (q) { if (q !== a) { var d = distM(a[0], a[1], q[0], q[1]); if (d < m) m = d; } }); return m; }).sort(function (a, b) { return a - b; });
+      AN.push({ id: id, name: P.brands[id], n: pts.length, cat: cat, type: type, pts: pts, spacing: Math.max(1500, Math.min(30000, nn[nn.length >> 1])) });
+    });
+    return AN;
+  }
+  function anchors(p, max) {
+    var A = anchorProfiles();
+    if (!A || p.lat == null) return [];
+    var fit = {}, act = cachedNear(p, 2000, null) || 0, res = [];
+    A.forEach(function (b) {
+      var d = Infinity;
+      for (var i = 0; i < b.pts.length; i++) { var q = b.pts[i], x = distM(p.lat, p.lon, q[0], q[1]); if (x < d) d = x; }
+      var gap = Math.max(0, Math.min(1, (d / b.spacing - 0.6) / 1.4));
+      if (gap <= 0) return;
+      if (!(b.type in fit)) { var t = KKScore.TYPES.filter(function (x) { return x.id === b.type; })[0], sc = t ? scoreOf(p, t) : null; fit[b.type] = sc && sc.overall != null ? sc.overall / 100 : null; }
+      var f = fit[b.type];
+      if (f == null || f < 0.45) return;
+      var strength = Math.min(1, Math.log(1 + b.n) / Math.log(81)), demand = Math.min(1, act / 60);
+      if (p.tk != null && /^(tankla|kiirtoit|toidupood)$/.test(b.type)) demand = Math.max(demand, Math.min(1, p.tk / 12000));
+      res.push({ b: b, s: f * (0.45 * gap + 0.3 * strength + 0.25 * demand), d: d, f: f });
+    });
+    res.sort(function (a, b) { return b.s - a.s; });
+    return res.slice(0, max || 5);
+  }
+  function anchorChip(p) {
+    if (!S.pois || p.lat == null) return '';
+    var a = anchors(p, 1)[0];
+    return a ? '<span class="chip anc1" title="Soovitatud ankurrentnik">Sobiks: ' + esc(a.b.name) + '</span>' : '';
+  }
+  function km(m) { return m >= 10000 ? Math.round(m / 1000) + ' km' : (m / 1000).toLocaleString('et-EE', { maximumFractionDigits: 1 }) + ' km'; }
+  function anchorBox(p) {
+    var h = '<div class="box"><h3 style="margin-top:0">Soovitatud ankurrentnikud</h3>';
+    if (!S.pois) return h + '<p class="src">' + (S.poisErr ? 'Ettevõtete andmeid ei õnnestunud laadida.' : 'Laadin ettevõtete andmeid…') + '</p></div>';
+    var list = anchors(p, 5);
+    if (!list.length) return h + '<p class="src">Sobivat ketti ei leitud: lähedal on juba sama ketiga kohti või krunt ei sobi ketile tüüpilise asukoha suuruse ja kujuga.</p></div>';
+    list.forEach(function (a, i) {
+      var t = KKScore.TYPES.filter(function (x) { return x.id === a.b.type; })[0];
+      h += '<div class="anc"><span class="r">' + (i + 1) + '</span><b>' + esc(a.b.name) + '</b><span class="n">' + Math.round(a.s * 100) + '</span><small>' +
+        (a.d === Infinity ? 'Eestis lähedal asukohta pole' : 'Lähim ' + esc(a.b.name) + ' ' + km(a.d) + ' kaugusel, ketil on asukohti tavaliselt ' + km(a.b.spacing) + ' vahega') +
+        ' · ' + a.b.n + ' asukohta Eestis · krunt sobib tüübile „' + esc(t ? t.name : a.b.type) + '“ ' + Math.round(a.f * 100) + ' %</small></div>';
+    });
+    return h + '<p class="src" style="margin-bottom:0">Soovitus arvestab keti asukohtade tühimikku, krundi sobivust keti tüüpilisele asukohale, keti suurust ja ümbruse aktiivsust (OpenStreetMap). Huvi tuleb kinnitada rentnikuga.</p></div>';
+  }
   function renderLegend() {
     if (!legend) return;
     var h = '<span><i style="background:' + COLOR.ari + '"></i>Ärimaa</span><span><i style="background:' + COLOR.toot + '"></i>Tootmismaa</span><span><i style="background:' + COLOR.both + '"></i>Mõlemad</span>';
     if (S.poiOn && S.pois) h += S.pois.cats.map(function (c, i) { return '<span><i style="background:' + POI_COL[i] + ';border-radius:2px"></i>' + esc(c) + '</span>'; }).join('');
-    if (map && S.cadOn && map.getZoom() < 14) h += '<span class="src">Kõik katastripiirid paistavad suumil 14+</span>';
+    if (S.trafficOn) h += '<span class="src" style="flex-basis:100%">Liiklus, sõidukit ööpäevas' + (S.traffic ? '' : S.trafficErr ? ': andmed puuduvad' : ': laadin…') + '</span>' + TCLS.slice().reverse().map(function (c, i, a) { return '<span><i style="background:' + c[1] + ';border-radius:2px;height:' + Math.max(3, c[2]) + 'px;width:16px;vertical-align:2px"></i>' + (c[0] ? NF.format(c[0]) + (i < a.length - 1 ? '–' + NF.format(a[i + 1][0]) : '+') : '< 1000') + '</span>'; }).join('');
+    if (map && map.getZoom() <= 9) h += '<span class="src">Arv ringis = kinnistuid maakonnas. Klõpsa, et suurendada.</span>';
+    else if (map && S.cadOn && map.getZoom() < 14) h += '<span class="src">Kõik katastripiirid paistavad suumil 14+</span>';
     legend.innerHTML = h;
   }
   function setBase(k) {
@@ -920,7 +1048,7 @@
   }
   function loadGeomInView() {
     renderLegend();
-    if (!map || map.getZoom() < 15 || !S.data || !S.data.mkBbox) return;
+    if (!map || map.getZoom() < 11 || !S.data || !S.data.mkBbox) return;
     var b = map.getBounds(), pad = 0.03;
     Object.keys(S.data.mkBbox).forEach(function (k) {
       var bb = S.data.mkBbox[k];
@@ -976,11 +1104,22 @@
       });
       if (labels) { g2.font = '600 11px Figtree,system-ui,sans-serif'; g2.lineWidth = 3; g2.strokeStyle = '#fff'; g2.fillStyle = '#222'; labels.forEach(function (l) { g2.strokeText(l[1], l[0][0] + 6, l[0][1] + 4); g2.fillText(l[1], l[0][0] + 6, l[0][1] + 4); }); }
     }
-    var poly = z >= 15, rad = z < 9 ? 1.5 : z < 11 ? 2.2 : z < 13 ? 3.2 : 4.5;
-    eachInBox(S.grid, b, function (p) {
+    if (S.trafficOn && S.traffic) drawTraffic(b, z);
+    if (z <= 9) {
+      g2.font = '700 12px Figtree,system-ui,sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      (S.bubbles || []).forEach(function (g) {
+        var q = px(g), r = Math.min(34, 13 + Math.sqrt(g.n) * 0.45);
+        g.cx = q[0]; g.cy = q[1]; g.r = r;
+        g2.beginPath(); g2.arc(q[0], q[1], r, 0, 6.2832); g2.fillStyle = 'rgba(15,90,68,.9)'; g2.fill(); g2.lineWidth = 2; g2.strokeStyle = '#fff'; g2.stroke();
+        g2.fillStyle = '#fff'; g2.fillText(NF.format(g.n), q[0], q[1] + 0.5);
+      });
+      g2.textAlign = 'start'; g2.textBaseline = 'alphabetic';
+    }
+    var poly = z >= 11, rad = z < 11 ? 2.2 : z < 13 ? 3.2 : 4.5, mpp = 156543.03 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, z);
+    if (z > 9) eachInBox(S.grid, b, function (p) {
       if (!inB(p.lat, p.lon)) return;
-      var col = COLOR[kindOf(p)], rg = poly ? ringsOf(p) : null;
-      if (rg) { pathRings(rg); g2.fillStyle = col + '38'; g2.fill('evenodd'); g2.strokeStyle = col; g2.lineWidth = 1.6; g2.stroke(); return; }
+      var col = COLOR[kindOf(p)], rg = poly && Math.sqrt(p.ala || 0) / mpp >= 4 ? ringsOf(p) : null;
+      if (rg) { pathRings(rg); g2.fillStyle = col + '40'; g2.fill('evenodd'); g2.strokeStyle = col; g2.lineWidth = z >= 14 ? 1.8 : 1.2; g2.stroke(); return; }
       var q = px(p); g2.fillStyle = col;
       if (z < 11) g2.fillRect(q[0] - rad, q[1] - rad, rad * 2, rad * 2);
       else { g2.beginPath(); g2.arc(q[0], q[1], rad, 0, 6.2832); g2.fill(); g2.strokeStyle = '#fff'; g2.lineWidth = 1; g2.stroke(); }
@@ -1008,7 +1147,7 @@
     return inside;
   }
   function hitParcel(cp) {
-    if (!map || !S.grid) return null;
+    if (!map || !S.grid || map.getZoom() <= 9) return null;
     PJ = proj();
     var ll = map.containerPointToLatLng(cp), z = map.getZoom(), best = null, bd = 144;
     eachInBox(S.grid, { s: ll.lat - 0.02, n: ll.lat + 0.02, w: ll.lng - 0.04, e: ll.lng + 0.04 }, function (p) {
@@ -1026,12 +1165,20 @@
   }
   function onMapClick(e) {
     if (!PJ) PJ = proj();
+    if (map.getZoom() <= 9 && S.bubbles) {
+      var gb = S.bubbles.filter(function (g) { var dx = g.cx - e.containerPoint.x, dy = g.cy - e.containerPoint.y; return g.r && dx * dx + dy * dy <= g.r * g.r; })[0];
+      if (gb) { map.fitBounds([[gb.s, gb.w], [gb.nn, gb.e]], { padding: [30, 30], maxZoom: 13 }); return; }
+    }
     if (S.mode === 'ettevotted' && S.brand) {
       var bq = hitPoi(e.containerPoint, brandPts());
       if (bq) { poiPopup(bq); return; }
     }
     var p = hitParcel(e.containerPoint);
     if (p) { select(p, { fly: false }); return; }
+    if (S.trafficOn && S.traffic) {
+      var tr = hitTraffic(e.containerPoint);
+      if (tr) { L.popup().setLatLng(e.latlng).setContent('<b>' + esc(tr.n || 'Tee') + '</b><br>' + NF.format(tr.k) + ' sõidukit ööpäevas<br><span class="src">Aasta keskmine, Transpordiamet</span>').openOn(map); return; }
+    }
     if (S.poiOn && S.pois && map.getZoom() >= 11) {
       var near = [];
       eachNear(S.poiGrid, e.latlng.lat, e.latlng.lng, 400, function (q) { near.push(q); });
@@ -1080,8 +1227,19 @@
     var ws = CFG.workspaceUrl;
     ['wsLink', 'wsLink2'].forEach(function (id) { var a = $(id); if (!a) return; if (ws) { a.href = ws; a.title = 'Privaatne töölaud: avaneb ainult omanikule'; } else a.hidden = true; });
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
-    $('fPurpose').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; S.f.purpose = b.dataset.v; syncControls(); refresh(); });
-    ['amin', 'amax', 'share', 'rect', 'group'].forEach(function (k) {
+    $('fPurpose').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-v]'); if (!b) return;
+      var on = { ari: S.f.purpose !== 'toot', toot: S.f.purpose !== 'ari' }, k = b.dataset.v, o = k === 'ari' ? 'toot' : 'ari';
+      on[k] = !on[k];
+      if (!on.ari && !on.toot) on[o] = true;  // vähemalt üks jääb valituks
+      S.f.purpose = on.ari && on.toot ? 'all' : on.ari ? 'ari' : 'toot'; syncControls(); refresh();
+    });
+    $('fEmpty').addEventListener('change', function (e) { S.f.empty = e.target.checked; refresh(); });
+    $('tgTraffic').addEventListener('click', function () {
+      S.trafficOn = !S.trafficOn; this.setAttribute('aria-pressed', String(S.trafficOn));
+      if (S.trafficOn) loadTraffic(); renderLegend(); schedDraw();
+    });
+    ['amin', 'amax', 'traffic', 'share', 'rect', 'group'].forEach(function (k) {
       $('f' + k.charAt(0).toUpperCase() + k.slice(1)).addEventListener('input', function (e) { S.f[k] = e.target.value.trim(); refreshSoon(); });
     });
     $('fMk').addEventListener('change', function (e) { S.f.mk = e.target.value; S.f.ov = ''; fillOv(); refresh(); });
@@ -1193,6 +1351,11 @@
     getData('data/changes.json', 20000).then(function (c) { S.changes = Array.isArray(c) ? c : null; if (S.mode === 'piirkonnad') renderRegions(); }, function () { /* ajalugu puudub */ });
     getData('data/parcels.json', 180000).then(function (d) {
       S.data = d; S.rows = mkRows(d);
+      var ly = d.layers || {};
+      KKScore.CRITERIA.forEach(function (c) {
+        if (c.id === 'traffic' || c.id === 'access') { c.data = !!ly.traffic; if (!ly.traffic) c.why = 'liiklusandmed puuduvad'; }
+        if (c.id === 'buildings') { c.data = !!ly.buildings; if (!ly.buildings) c.why = 'hoonete andmed puuduvad'; }
+      });
       S.rows.forEach(function (p) { S.byT.set(p.t, p); });
       fillSelects();
     }, function (e) { S.loadErr = e; }).then(function () {

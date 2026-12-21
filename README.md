@@ -19,6 +19,8 @@ Eesti äri- ja tootmismaa kaart ja analüüsivahend. Kõik andmed tulevad ametli
   - andmed, mis puuduvad.
 
   Lisaks on seal sobivus 13 arendustüübi kohta, kiire tasuvusarvutus ja lingid registritesse.
+- **Liiklus ja hooned**: kaardil saab sisse lülitada liikluskihi (sõidukit ööpäevas). Iga kinnistu juures on tugevaim liiklusvoog 500 m piires ja hoonestus ETAK-i järgi. Filtrid: „Liiklus alates“ ja „Ainult hooneta kinnistud“.
+- **Ankurrentnikud**: iga kinnistu juures soovitatakse kuni 5 ketti. Arvesse lähevad keti asukohtade tühimik, krundi sobivus keti tüüpilisele asukohale, keti suurus ja ümbruse aktiivsus.
 - **Hindamine** arvestab ainult näitajaid, millel on andmed olemas. Puuduv andmestik ei anna plusse ega miinuseid. Iga hinde juures näidatakse usaldusväärsust. Kaalusid saab muuta.
 - **Piirkonnad**: kokkuvõte maakondade ja omavalitsuste kaupa ning katastrimuutuste ajalugu igapäevastest uuendustest.
 - **Ettevõtted**: OpenStreetMapi brändid ja nende asukohad. Laienemisanalüüs leiab arendusmaad, mille valitud raadiuses brändil asukohta pole.
@@ -33,6 +35,8 @@ Eesti äri- ja tootmismaa kaart ja analüüsivahend. Kõik andmed tulevad ametli
 | Katastripiirid kaardil | Maa- ja Ruumiamet, WMS | reaalajas |
 | Aluskaart, ortofoto | Maa- ja Ruumiamet, tiles.maaamet.ee | reaalajas |
 | Tegevuskohad | © OpenStreetMapi kaastöölised (ODbL), Overpass API | iga päev |
+| Liiklussagedus (aasta keskmine ööpäevas) | Transpordiameti teeregister, WFS `ms:n_liiklussagedus` | iga päev |
+| Hooned | Maa- ja Ruumiamet, ETAK WFS `etak:e_401_hoone_ka` | pühapäeviti; muutunud piiriga kinnistul teadmata kuni järgmise laadimiseni |
 
 ## Automaatne uuendus ja kontrollid
 

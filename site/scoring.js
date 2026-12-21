@@ -7,14 +7,14 @@
     { id: 'shape', name: 'Kuju ja laius', group: 'dev', data: true },
     { id: 'share', name: 'Sihtotstarbe osakaal', group: 'dev', data: true },
     { id: 'group', name: 'Liitmine naaberkruntidega', group: 'dev', data: true },
-    { id: 'buildings', name: 'Olemasolev hoonestus', group: 'dev', data: false, why: 'hoonete kiht lisandub 2. etapis' },
+    { id: 'buildings', name: 'Olemasolev hoonestus', group: 'dev', data: true, why: 'hoonete andmed puuduvad' },
     { id: 'planning', name: 'Planeering ja ehitusõigus', group: 'dev', data: false, why: 'avalikku masslaadimise teenust pole' },
     { id: 'utilities', name: 'Tehnovõrgud', group: 'dev', data: false, why: 'avalik üle-eestiline andmestik puudub' },
     { id: 'activity', name: 'Äriline aktiivsus 1 km raadiuses', group: 'loc', data: true },
     { id: 'competition', name: 'Konkurents', group: 'loc', data: true },
-    { id: 'traffic', name: 'Liiklussagedus', group: 'loc', data: false, why: 'Transpordiameti kiht lisandub 2. etapis' },
+    { id: 'traffic', name: 'Liiklussagedus', group: 'loc', data: true, why: 'liiklusandmed puuduvad' },
     { id: 'population', name: 'Elanikud teeninduspiirkonnas', group: 'loc', data: false, why: 'rahvastik ja sõiduaeg lisanduvad 2. etapis' },
-    { id: 'access', name: 'Juurdepääs ja nähtavus', group: 'loc', data: false, why: 'teedevõrgu analüüs lisandub 2. etapis' },
+    { id: 'access', name: 'Juurdepääs ja nähtavus (kaugus loendatud teest)', group: 'loc', data: true, why: 'liiklusandmed puuduvad' },
     { id: 'tenant', name: 'Rentnike huvi', group: 'ten', data: false, why: 'ettevõtete andmebaas tuleb 3. etapis' }
   ];
   function W(o) { var w = { size: 3, shape: 2, share: 2, group: 1, buildings: 2, planning: 3, utilities: 2, activity: 2, competition: 2, traffic: 3, population: 3, access: 3, tenant: 2 }; for (var k in o) w[k] = o[k]; return w; }
@@ -55,6 +55,12 @@
     c.activity = act == null ? null : Math.min(1, act / 25);
     var comp = ctx && type.cat != null && p.lat != null ? ctx.near(p.lat, p.lon, type.radius, type.cat) : null;
     c.competition = comp == null ? null : 1 / (1 + comp / 2);
+    // liiklus: tugevaim voog 500 m piires; kaugus vähendab mõju. Kui loendatud teed pole, jääb näitaja arvestamata.
+    c.traffic = p.tk == null ? null : Math.min(1, p.tk / 10000) * Math.max(0, 1 - (p.td || 0) / 750);
+    c.access = p.tk == null || p.td == null ? null : Math.max(0, Math.min(1, 1 - (p.td - 50) / 450));
+    // hoonestus: tühi krunt on arendamiseks parim; hoonealune osakaal vähendab hinnet
+    var bs = p.ala > 0 ? (p.bA || 0) / p.ala : 1;
+    c.buildings = p.bN == null ? null : !p.bN && !p.bP ? 1 : !p.bN ? 0.7 : bs < 0.02 ? 0.6 : bs < 0.1 ? 0.3 : 0.05;
     c.raw = { activity: act, competition: comp };
     var groups = { dev: [0, 0], loc: [0, 0], ten: [0, 0] }, all = [0, 0], totalW = 0, availW = 0;
     CRITERIA.forEach(function (k) {
