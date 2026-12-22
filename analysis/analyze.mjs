@@ -399,7 +399,9 @@ function townView() {
   const med = (a) => { const v = a.slice().sort((x, y) => x - y); return v[v.length >> 1]; };
   const fuelPts = P.rows.filter((q) => q[2] === 2 && (FUELRE.test(String(q[3] || '')) || (q[4] >= 0 && FUELRE.test(P.brands[q[4]]))));
   const byTown = new Map();
-  for (const p of rows) { if (p.lat == null || !/ linn$/.test(String(p.ay || ''))) continue; (byTown.get(p.ay) || byTown.set(p.ay, []).get(p.ay)).push(p); }
+  // linnad, mis on ise omavalitsused (Viljandi, Rakvere, Võru, Keila, Sillamäe, Loksa…), on andmetes ilma asustusüksuseta
+  const townOf = (p) => { const ay = String(p.ay || ''), ov = String(p.ov || ''); if (/ linn$/.test(ay)) return ay; return (!ay || ay === '-') && / linn$/.test(ov) ? ov : null; };
+  for (const p of rows) { if (p.lat == null) continue; const tn = townOf(p); if (!tn) continue; p._town = tn; (byTown.get(tn) || byTown.set(tn, []).get(tn)).push(p); }
   const towns = [];
   byTown.forEach((ps, name) => {
     if (ps.length < 30) return;
@@ -440,7 +442,7 @@ function townView() {
       const p = e.p;
       if (!vacant(e) || INFRA.test(String(p.adr || '')) || (p.ar || 0) + (p.tt || 0) < 50 || !(p.ala >= 1500 && p.ala <= 30000)) continue;
       if (Math.abs(p.lat - t.lat) > 0.06) continue;
-      const dc = distM(t.lat, t.lon, p.lat, p.lon); if (dc > 6000 || (dc > 2500 && p.ay !== t.name)) continue;
+      const dc = distM(t.lat, t.lon, p.lat, p.lon); if (dc > 6000 || (dc > 2500 && p._town !== t.name)) continue;
       if (fuelPts.some((q) => Math.abs(q[0] - p.lat) < 0.001 && distM(p.lat, p.lon, q[0], q[1]) < 45)) continue;
       const tkE = p.tk != null && (p.td == null || p.td <= 150) ? p.tk : 0;
       const fits = [...new Set(gaps.filter((g) => { const ty = TYPES[g.type]; if (!ty || p.ala < ty.area[0] || p.ala > ty.area[3]) return false; const x = e.sc.find((y) => y.id === g.type); return x && x.s.overall >= 60; }).map((g) => g.kett))];
