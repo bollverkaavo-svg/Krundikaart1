@@ -1,20 +1,42 @@
-"""Ajutine kontroll: kettide asukohad pärast ühtlustamist (OpenStreetMap + Overture Maps). Ainult avaandmed; logi on avalik."""
+"""Ajutine kontroll: kettide asukohad pärast ühtlustamist (OpenStreetMap + Overture Maps). Ainult avaandmed; logi on avalik.
+
+Kasutus: python analysis/probe.py [Kett1,Kett2,...]  — ilma argumendita prindib kokkuvõtte, ketinimedega iga koha eraldi.
+"""
 import collections
 import sys
 
 sys.path.insert(0, "pipeline")
 import build  # noqa: E402
+import chains  # noqa: E402
 import overture  # noqa: E402
 
+want = [w.strip() for w in " ".join(sys.argv[1:]).split(",") if w.strip()]
 ov = overture.fetch(build.log, None)
 pois = build.fetch_pois(None, ov["rows"])
-add = collections.defaultdict(list)
+by = collections.defaultdict(list)
 for r in pois["rows"]:
-    if r[6] == 1:
-        add[pois["brands"][r[4]]].append(f"{r[3][:30]} ({r[0]:.3f},{r[1]:.3f}) [{r[5]}]")
+    if r[4] >= 0:
+        by[pois["brands"][r[4]]].append(r)
+
+if want:
+    for b in want:
+        rows = sorted(by.get(b, []), key=lambda r: (-r[0], r[1]))
+        print(f"\n== {b}: {len(rows)} kohta (Overture {sum(r[6] for r in rows)})")
+        for r in rows:
+            others = [chains.dist(r[0], r[1], q[0], q[1]) for q in rows if q is not r]
+            osm = [chains.dist(r[0], r[1], q[0], q[1]) for q in rows if q is not r and q[6] == 0]
+            near = f"lähim sama kett {min(others):.0f} m" if others else ""
+            near_osm = f", lähim OSM {min(osm):.0f} m" if r[6] == 1 and osm else ""
+            print(f"  {'OV ' if r[6] else 'OSM'} {r[0]:.4f},{r[1]:.4f} {r[5]:<12} {r[3][:34]:<34} {near}{near_osm}")
+    sys.exit(0)
+
+add = collections.defaultdict(list)
+for b, rows in by.items():
+    for r in rows:
+        if r[6] == 1:
+            add[b].append(f"{r[3][:30]} ({r[0]:.3f},{r[1]:.3f}) [{r[5]}]")
 print("\n== Overture lisatud kohad ketiti")
 for b, xs in sorted(add.items(), key=lambda kv: -len(kv[1])):
     print(f"{b} ({len(xs)}): " + "; ".join(xs[:30]))
-cnt = collections.Counter(pois["brands"][r[4]] for r in pois["rows"] if r[4] >= 0)
 print("\n== brändid (kõik allikad), 120 suurimat")
-print("; ".join(f"{b}={n}" for b, n in cnt.most_common(120)))
+print("; ".join(f"{b}={len(rows)}" for b, rows in sorted(by.items(), key=lambda kv: -len(kv[1]))[:120]))
