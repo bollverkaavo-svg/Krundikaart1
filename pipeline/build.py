@@ -277,6 +277,7 @@ area(id:3600079510)->.ee;
   nwr["shop"](area.ee);
   nwr["amenity"~"^(fuel|car_wash|fast_food|restaurant|cafe|bar|pub|pharmacy|clinic|doctors|dentist|veterinary|bank|post_office|marketplace)$"](area.ee);
   nwr["leisure"~"^(fitness_centre|sports_centre)$"](area.ee);
+  nwr["sport"~"padel"](area.ee);
 );
 out center tags;"""
 
@@ -351,12 +352,14 @@ def fetch_pois(raw=None, ov_rows=None):
         t = e.get("tags") or {}
         lat = e.get("lat", (e.get("center") or {}).get("lat"))
         lon = e.get("lon", (e.get("center") or {}).get("lon"))
-        name = t.get("name") or t.get("brand")
+        name = t.get("name") or t.get("brand") or ("Padeliväljak" if "padel" in (t.get("sport") or "").lower() else None)
         if lat is None or not name:
             continue
         kind = t.get("shop") or t.get("amenity") or t.get("leisure") or ""
         b = chains.norm_brand(t.get("brand"))
         ch = chains.chain_for([t.get("name"), b, t.get("operator"), t.get("brand:et")], kind=kind)
+        if "padel" in (t.get("sport") or "").lower() and (not ch or ch[1] != "gym"):
+            kind, ch = "padel", ("Padelikeskused", "padel", 5)  # padeliväljakud ja -keskused (ka nimeta keskuse väljakud)
         if ch:
             brand, grp, cat = ch
         else:
@@ -373,7 +376,7 @@ def fetch_pois(raw=None, ov_rows=None):
         if it[4] and it[6] is None:
             it[4] = best.get(it[4].lower(), it[4])
     # topeltkirjed: sama bränd (või brändita sama nimi ja kategooria) lähemal kui raadius
-    items.sort(key=lambda it: (it[5] not in MAIN_KINDS, it[5] in ("car_wash", "gas", "kiosk")))
+    items.sort(key=lambda it: (it[5] not in MAIN_KINDS, it[5] in ("car_wash", "gas", "kiosk"), it[3] == "Padeliväljak"))
     grids, uniq = {}, []
     for it in items:
         key = ("b", it[4].lower()) if it[4] else ("n", it[3].lower(), it[2])

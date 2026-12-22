@@ -22,27 +22,44 @@ BOT = "KrundikaartBot"
 UA_TAG = BOT + "/1.0 (+https://github.com/bollverkaavo-svg/krundikaart1)"
 
 CHAINS = {
+    # toidupoed
     "selver": ["https://www.selver.ee/", "https://www.selver.ee/kauplused"],
     "rimi": ["https://www.rimi.ee/", "https://www.rimi.ee/kauplused"],
     "maxima": ["https://www.maxima.ee/", "https://www.maxima.ee/kauplused"],
     "coop": ["https://www.coop.ee/", "https://www.coop.ee/kauplused"],
-    "prisma": ["https://www.prismamarket.ee/"],
-    "grossi": ["https://www.grossi.ee/", "https://www.grossi.ee/kauplused/"],
+    "grossi": ["https://www.grossi.ee/", "https://www.grossi.ee/kauplused", "https://www.grossi.ee/poed"],
+    "meietoidukaubad": ["https://www.meietoidukaubad.ee/"],
+    # apteegid
     "apotheka": ["https://www.apotheka.ee/", "https://www.apotheka.ee/apteegid"],
-    "benu": ["https://www.benu.ee/", "https://www.benu.ee/apteegid"],
+    "benu": ["https://www.benu.ee/", "https://www.benu.ee/leia-apteek"],
     "sudameapteek": ["https://www.sudameapteek.ee/", "https://www.sudameapteek.ee/apteegid"],
     "euroapteek": ["https://www.euroapteek.ee/", "https://www.euroapteek.ee/apteegid"],
-    "circlek": ["https://www.circlek.ee/", "https://www.circlek.ee/jaamad"],
+    # tanklad
+    "circlek": ["https://www.circlek.ee/"],
     "neste": ["https://www.neste.ee/"],
-    "alexela": ["https://www.alexela.ee/", "https://www.alexela.ee/et/teenindusjaamad"],
-    "olerex": ["https://www.olerex.ee/", "https://www.olerex.ee/tanklad"],
+    "alexela": ["https://www.alexela.ee/"],
+    "olerex": ["https://www.olerex.ee/"],
     "terminal": ["https://terminalenergia.ee/", "https://www.terminaloil.ee/"],
     "jetoil": ["https://www.jetoil.ee/"],
     "krooning": ["https://www.krooning.ee/"],
-    "bauhof": ["https://www.bauhof.ee/", "https://www.bauhof.ee/et/kauplused"],
+    # ehituspoed
+    "bauhof": ["https://www.bauhof.ee/"],
     "krauta": ["https://www.k-rauta.ee/"],
-    "espak": ["https://www.espak.ee/"],
     "ehituseabc": ["https://www.ehituseabc.ee/"],
+    "espak": ["https://www.espak.ee/"],
+    "decora": ["https://www.decora.ee/"],
+    "bauhaus": ["https://www.bauhaus.ee/"],
+    "puumarket": ["https://www.puumarket.ee/"],
+    "harno": ["https://www.harno.ee/"],
+    "stokker": ["https://www.stokker.ee/"],
+    # jõusaalid
+    "myfitness": ["https://www.myfitness.ee/"],
+    "gymeesti": ["https://www.gymeesti.ee/"],
+    "fitness247": ["https://www.24-7fitness.ee/", "https://www.24-7fitness.ee/en/our-clubs/"],
+    "lemongym": ["https://www.lemongym.ee/"],
+    "revalsport": ["https://www.revalsport.ee/"],
+    "sparta": ["https://www.sparta.ee/"],
+    # muud
     "sportland": ["https://www.sportland.ee/"],
     "euronics": ["https://www.euronics.ee/"],
     "apollo": ["https://www.apollo.ee/"],
@@ -51,10 +68,9 @@ CHAINS = {
     "peetripizza": ["https://www.peetripizza.ee/"],
     "kfc": ["https://www.kfc.ee/"],
     "instrumentarium": ["https://www.instrumentarium.ee/"],
-    "meietoidukaubad": ["https://www.meietoidukaubad.ee/"],
 }
 KW = re.compile(r"kauplus|kauplused|poed\b|apteegid|apteek|tankla|teenindusjaam|jaamad|esindus|restoran|asukoh|"
-                r"kontakt|leia|stores|store-locator|kaart", re.I)
+                r"klubid|klubi|jõusaal|saalid|kontakt|leia|stores|store-locator|kaart|our-clubs|locations", re.I)
 ROBOTS = {}
 
 
@@ -86,6 +102,9 @@ def same_site(a, b):
 
 def main(out):
     want = [c.strip() for c in os.environ.get("CHAINS", "").split(",") if c.strip()]
+    only = [c.strip() for c in os.environ.get("ONLY", "").split(",") if c.strip()]
+    if only:
+        want = [c for c in want if c in only] or ["-"]
     os.makedirs(out, exist_ok=True)
     summary = {}
     with sync_playwright() as pw:
@@ -121,7 +140,7 @@ def main(out):
 
             page.on("response", on_resp)
             visited, queue, pages = set(), list(urls), []
-            while queue and len(pages) < 5:
+            while queue and len(pages) < 4:
                 u = queue.pop(0)
                 if u in visited:
                     continue
@@ -133,7 +152,7 @@ def main(out):
                 try:
                     resp = page.goto(u, wait_until="domcontentloaded", timeout=45000)
                     try:
-                        page.wait_for_load_state("networkidle", timeout=20000)
+                        page.wait_for_load_state("networkidle", timeout=12000)
                     except Exception:  # noqa: BLE001
                         pass
                     page.wait_for_timeout(2500)

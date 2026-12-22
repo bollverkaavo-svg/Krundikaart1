@@ -5,22 +5,35 @@ name: Kettide nimekirjade otsing
 on:
   workflow_dispatch:
     inputs:
-      chains:
-        description: 'ketid komadega (tühi = kõik)'
+      only:
+        description: 'ainult need ketid komadega (nt selver,rimi); tühi = kõik; atp = ainult All the Places'
         required: false
         default: ''
-      atp:
-        description: 'All the Places kontroll (jah/ei)'
-        required: false
-        default: 'jah'
 
 permissions:
   contents: read
 
 jobs:
-  discover:
+  sites:
+    if: inputs.only != 'atp'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: toit
+            chains: selver,rimi,maxima,coop,grossi,meietoidukaubad
+          - group: apteek
+            chains: apotheka,benu,sudameapteek,euroapteek,instrumentarium
+          - group: kytus
+            chains: circlek,neste,alexela,olerex,terminal,jetoil,krooning
+          - group: ehitus
+            chains: bauhof,krauta,ehituseabc,espak,decora,bauhaus,puumarket,harno,stokker
+          - group: jousaal
+            chains: myfitness,gymeesti,fitness247,lemongym,revalsport,sparta
+          - group: muu
+            chains: sportland,euronics,apollo,rahvaraamat,pizzakiosk,peetripizza,kfc
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,19 +41,41 @@ jobs:
           python-version: '3.12'
       - name: Tööriistad
         run: |
-          pip install -q playwright "duckdb>=1.1,<2"
+          pip install -q playwright
           python -m playwright install --with-deps chromium > /dev/null
-      - name: All the Places
-        if: inputs.atp == 'jah'
-        continue-on-error: true
-        run: python analysis/atp_probe.py out/atp
       - name: Kettide kodulehed
         continue-on-error: true
         env:
-          CHAINS: ${{ inputs.chains }}
+          CHAINS: ${{ matrix.chains }}
+          ONLY: ${{ inputs.only }}
         run: python analysis/discover.py out/sites
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: discover
+          name: discover-${{ matrix.group }}
+          path: out/
+          retention-days: 7
+
+  atp:
+    if: inputs.only == '' || inputs.only == 'atp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tööriistad
+        run: pip install -q "duckdb>=1.1,<2"
+      - name: All the Places
+        continue-on-error: true
+        run: python analysis/atp_probe.py out/atp
+      - name: Padel ja jõusaalid avaandmetes
+        continue-on-error: true
+        run: python analysis/sport_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: discover-atp
           path: out/
           retention-days: 7

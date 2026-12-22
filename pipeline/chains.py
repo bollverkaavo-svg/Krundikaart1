@@ -25,6 +25,7 @@ K = {
     "elec": {"electronics", "appliance", "computer", "mobile_phone", "hifi", "telecommunication", "yes"},
     "sport": {"sports", "outdoor", "bicycle", "clothes", "shoes", "yes"},
     "gym": {"fitness_centre", "sports_centre"},
+    "padel": {"padel", "sports_centre", "fitness_centre", "pitch", "sports_hall", "club"},
     "bank": {"bank"},
     "alco": {"alcohol", "beverages", "wine", "convenience"},
     "book": {"books", "stationery", "cinema"},
@@ -47,6 +48,8 @@ OV = {
     "elec": {"electronics_store", "appliance_store", "mobile_phone_store", "telecommunications_service"},
     "sport": {"sporting_goods_store", "sports_store"},
     "gym": {"gym", "fitness_center", "fitness_centre", "fitness_studio"},
+    "padel": {"padel_court", "tennis_court", "racquetball_court", "sports_club_and_league", "sports_and_recreation_venue",
+              "sports_and_fitness_instruction", "recreation_center", "sports_centre", "gym", "fitness_center", "stadium_arena"},
     "bank": {"bank_or_credit_union", "bank"},
     "alco": {"liquor_store", "beer_wine_and_spirits_store", "food_and_beverage_store"},
     "book": {"bookstore", "books_music_and_video_store", "movie_theater", "cinema"},
@@ -88,7 +91,9 @@ CHAINS = [
     ("Douglas", "beauty", 7, r"\bdouglas\b"), ("Apollo", "book", 7, r"\bapollo\b"), ("Rahva Raamat", "book", 7, r"rahva\s*raamat"),
     ("PetCity", "pet", 7, r"pet\s*city"),
     ("Sportland", "sport", 5, r"sportland"), ("Decathlon", "sport", 5, r"decathlon"), ("Hawaii Express", "sport", 5, r"hawaii\s*express"),
-    ("MyFitness", "gym", 5, r"my\s*fitness"), ("Lemon Gym", "gym", 5, r"lemon\s*gym"), ("24-7 Fitness", "gym", 5, r"24\s*-?\s*7\s*fitness"),
+    ("MyFitness", "gym", 5, r"my\s*fitness"), ("Lemon Gym", "gym", 5, r"lemon\s*gym"), ("24-7 Fitness", "gym", 5, r"24\s*[-/]?\s*7\s*fitness"),
+    ("Gym!", "gym", 5, r"\bgym\s*!|\bgym\s+eesti\b"), ("Reval Sport", "gym", 5, r"reval\s*sport"),
+    ("Padelikeskused", "padel", 5, r"padel"),
 ]
 _RX = [(n, g, c, re.compile(p, re.I)) for n, g, c, p in CHAINS]
 CHAIN_NAMES = [c[0] for c in CHAINS]
@@ -96,10 +101,10 @@ CHAIN_NAMES = [c[0] for c in CHAINS]
 OV_SKIP = re.compile(r"pakiautomaa|parcel|smartpost|logisti|keskladu|\bladu\b|kontor|office|peakontor|hostel|arena|staadion|stadium|"
                      r"jalgpall|football|\bklubi\b|\bclub\b|e-?pood|\be-?apteek|veebipood|online|\b(as|oü|grupp|group)\s*$|eesti\s+(as|oü)\b|"
                      r"\beesti\s*$|\bee\s*$|peremarketid|\batm\b|pangaautomaat|\bit\s*$|pakkimis|tootmine|tehas|factory|warehouse", re.I)
-RADIUS = {"fuel": 150, "fuelonly": 150, "groc": 80}  # OSM: sama keti kirjed lähemal kui see on sama koht
+RADIUS = {"fuel": 150, "fuelonly": 150, "groc": 80, "padel": 150}  # OSM: sama keti kirjed lähemal kui see on sama koht
 # Overture: koordinaadid on sageli aadressi järgi ja võivad olla sadu meetreid nihkes, seega suurem raadius
 OV_RADIUS = {"groc": 300, "alco": 300, "fuel": 300, "fuelonly": 300, "auto": 300, "pharm": 400, "optic": 300, "fast": 350,
-             "bank": 300, "gym": 300, "diy": 500, "cloth": 500, "elec": 500, "sport": 500, "book": 500, "beauty": 500, "pet": 500}
+             "bank": 300, "gym": 300, "padel": 300, "diy": 500, "cloth": 500, "elec": 500, "sport": 500, "book": 500, "beauty": 500, "pet": 500}
 
 
 def chain_for(texts, kind=None, ov_cat=None):
