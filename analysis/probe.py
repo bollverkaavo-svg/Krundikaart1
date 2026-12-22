@@ -62,6 +62,9 @@ def near(g, lat, lon, r):
     return best
 
 
+KINDS = collections.defaultdict(collections.Counter)
+
+
 def osm_chains():
     t = time.time()
     raw = None
@@ -88,6 +91,7 @@ def osm_chains():
             continue
         kind = "brand" if chain_of(b) == c else "name"
         bycnt[(c, kind)] += 1
+        KINDS[c][tg.get("shop") or tg.get("amenity") or tg.get("leisure") or "?"] += 1
         if kind == "name" and len(ex[c]) < 3:
             ex[c].append((tg.get("name") or "")[:34] + "[" + (tg.get("shop") or tg.get("amenity") or "") + "]")
         g = grid(pts[c])
@@ -132,6 +136,10 @@ def audit():
                 only.append(r); og = grid([(x[8], x[9]) for x in only])
         exs = "; ".join(f"{(r[0] or '')[:26]}/{(r[5] or '')[:12]}/{r[3]:.2f}" for r in only[:3])
         print(f"{c:18s} {bycnt[(c,'brand')]:8d} {bycnt[(c,'name')]:8d} {len(pts[c]):9d} | {len(ovc[c]):8d} | {len(only):3d} {exs}")
+    print("\nliigid: OSM | Overture basic_category")
+    for c, _ in CHAINS:
+        oc = collections.Counter(r[2] for r in ovc[c])
+        print(f"  {c}: {dict(KINDS[c].most_common(6))} | {dict(oc.most_common(8))}")
     print("\nOSM nime järgi leitud näited: ")
     for c, _ in CHAINS:
         if ex[c]:
