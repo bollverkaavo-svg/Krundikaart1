@@ -46,6 +46,8 @@ jobs:
           KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
           PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: node pipeline/crypt.mjs decrypt-prev "$PREV_URL" build/prev
+      - name: Overture Mapsi lugeja
+        run: pip install -q "duckdb>=1.1,<2" || echo "duckdb paigaldus ebaõnnestus, Overture jääb vahele"
       - name: Andmete laadimine ja kontroll
         env:
           FULL: ${{ (github.event_name == 'workflow_dispatch' && inputs.full) && '--full' || '' }}

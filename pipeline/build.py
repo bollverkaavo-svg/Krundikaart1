@@ -390,10 +390,11 @@ def fetch_pois(raw=None, ov_rows=None):
             if not ch:
                 continue
             bn, grp, cat = ch
-            if osm_g.get(bn) and osm_g[bn].near(lat, lon, 250) is not None:
+            rad = chains.OV_RADIUS.get(grp, 300)
+            if osm_g.get(bn) and osm_g[bn].near(lat, lon, rad) is not None:
                 continue
             ag = add_g.setdefault(bn, chains.Grid())
-            if ag.near(lat, lon, 150) is not None:
+            if ag.near(lat, lon, rad) is not None:
                 continue
             it = [lat, lon, cat, name, bn, c or "", grp, 1]
             ag.add(lat, lon, it)
@@ -444,7 +445,7 @@ def write_json(path, obj, gz=False):
         fh.write(gzip.compress(data, 9) if gz else data)
 
 
-def main(argv=None, fetch=None, pois_raw=None):
+def main(argv=None, fetch=None, pois_raw=None, ov_rows=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--prev-url", default="")
@@ -516,7 +517,9 @@ def main(argv=None, fetch=None, pois_raw=None):
             poi_layer["status"] = "puudub"
     else:
         ov = read_prev(a.prev_url, "data/state/overture.json.gz", gz=True)
-        if not test:
+        if ov_rows is not None:
+            ov = {"release": "test", "rows": ov_rows}
+        elif not test:
             try:
                 ov = overture.fetch(log, ov)
             except Exception as e:  # noqa: BLE001

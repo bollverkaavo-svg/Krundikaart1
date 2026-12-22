@@ -10,7 +10,7 @@
   var WMS = 'https://gsavalik.envir.ee/geoserver/kataster/wms';
   var TILES = 'https://tiles.maaamet.ee/tm/tms/1.0.0/';
   var ATT = '© <a href="https://maaruum.ee" target="_blank" rel="noopener">Maa- ja Ruumiamet</a>';
-  var OSM_ATT = 'Tegevuskohad © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapi kaastöölised</a>';
+  var OSM_ATT = 'Tegevuskohad © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapi kaastöölised</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>';
   var PROPS = ['tunnus', 'l_aadress', 'ay_nimi', 'ov_nimi', 'mk_nimi', 'siht1', 'siht2', 'siht3', 'so_prts1', 'so_prts2', 'so_prts3',
     'pindala', 'omvorm', 'kinnistu', 'maks_hind', 'registr', 'muudet'];
   var CQL_DEV = "siht1 IN ('ARIMAA','TOOTMISMAA') OR siht2 IN ('ARIMAA','TOOTMISMAA') OR siht3 IN ('ARIMAA','TOOTMISMAA')";
@@ -251,7 +251,7 @@
   }
   function ringsOf(p) { return p ? p.rings || (p.i != null ? S.geom[p.i] : null) || null : null; }
 
-  // ---------------- tegevuskohad (OpenStreetMap) ----------------
+  // ---------------- tegevuskohad (OpenStreetMap + kettide puuduvad asukohad Overture Mapsist) ----------------
   var CY = 0.02, CX = 0.04;
   function cellKey(lat, lon) { return Math.floor(lat / CY) * 10000 + Math.floor(lon / CX); }
   function gridOf(items, latOf, lonOf) {
@@ -561,7 +561,7 @@
     eachNear(S.poiGrid, p.lat, p.lon, 1000, function (r) { var d = distM(p.lat, p.lon, r[0], r[1]); if (d <= 1000) { list.push([d, r]); cats[r[2]] = (cats[r[2]] || 0) + 1; } });
     list.sort(function (a, b) { return a[0] - b[0]; });
     var catTxt = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (c) { return S.pois.cats[c] + ' ' + cats[c]; }).join(', ');
-    return kv('Tegevuskohad 1 km', list.length ? list.length + ' <span class="src">(' + esc(catTxt) + ')</span>' : '0 <span class="src">OpenStreetMapis märgitud kohti pole</span>') +
+    return kv('Tegevuskohad 1 km', list.length ? list.length + ' <span class="src">(' + esc(catTxt) + ')</span>' : '0 <span class="src">andmetes märgitud kohti pole</span>') +
       (list.length ? kv('Lähimad', list.slice(0, 4).map(function (x) { return esc(x[1][3]) + ' <span class="src">' + n0(x[0]) + ' m</span>'; }).join('<br>')) : '');
   }
   function trafficKv(p) {
@@ -726,7 +726,7 @@
       if (!(r[4] >= 0)) return;
       var s = m.get(r[4]);
       if (!s) m.set(r[4], s = { id: r[4], name: P.brands[r[4]], n: 0, cats: {} });
-      s.n++; s.cats[r[2]] = (s.cats[r[2]] || 0) + 1;
+      s.n++; if (r[6] === 1) s.ov = (s.ov || 0) + 1; s.cats[r[2]] = (s.cats[r[2]] || 0) + 1;
     });
     var arr = Array.from(m.values());
     arr.forEach(function (s) { s.cat = +Object.keys(s.cats).sort(function (a, b) { return s.cats[b] - s.cats[a]; })[0]; s.nn = norm(s.name); });
@@ -750,12 +750,13 @@
     }
     if (S.brand) { renderBrandDetail(el); return; }
     var st = brandStats(), qn = norm(S.brandQ), list = st.filter(function (s) { return (!qn || s.nn.indexOf(qn) >= 0) && (S.brandCat === '' || s.cat === +S.brandCat); });
-    el.innerHTML = '<h2>Ettevõtted ja brändid</h2><p class="src">OpenStreetMapi tegevuskohad: ' + NF.format(S.pois.rows.length) + ' kohta, ' + NF.format(st.length) + ' brändi' + (when ? ', seis ' + when.d : '') +
-      '. Puuduv märge ei tõenda, et tegevuskohta pole. Ettevõtete registriandmed (käive, töötajad) lisanduvad hilisemas etapis.</p>' +
+    el.innerHTML = '<h2>Ettevõtted ja brändid</h2><p class="src">Tegevuskohad: ' + NF.format(S.pois.rows.length) + ' kohta, ' + NF.format(st.length) + ' brändi' + (when ? ', seis ' + when.d : '') +
+      '. Allikas OpenStreetMap; tuntud kettide puuduvad asukohad on lisatud Overture Mapsist. Ketid on tuvastatud ka nime järgi (nt „Coop Konsum“ → Coop) ja sama koha topeltkirjed ühendatud' +
+      '. Uusim avamine või sulgemine võib andmetesse jõuda mõne nädalaga.</p>' +
       '<div class="grid2"><label class="f">Otsi brändi<input id="bQ" type="search" value="' + esc(S.brandQ) + '" placeholder="nt Rimi, Bauhof"></label><label class="f">Valdkond<select id="bCat"><option value="">Kõik</option>' +
       S.pois.cats.map(function (c, i) { return '<option value="' + i + '"' + (String(i) === S.brandCat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
       '<table class="t" style="margin-top:8px"><thead><tr><th>Bränd</th><th>Valdkond</th><th class="n">Asukohti</th></tr></thead><tbody>' +
-      list.slice(0, 150).map(function (s) { return '<tr><td><button type="button" class="lnk" data-brand="' + esc(s.name) + '" style="padding:0;min-height:0;text-align:left">' + esc(s.name) + '</button></td><td>' + esc(S.pois.cats[s.cat] || '') + '</td><td class="n">' + n0(s.n) + '</td></tr>'; }).join('') +
+      list.slice(0, 150).map(function (s) { return '<tr><td><button type="button" class="lnk" data-brand="' + esc(s.name) + '" style="padding:0;min-height:0;text-align:left">' + esc(s.name) + '</button></td><td>' + esc(S.pois.cats[s.cat] || '') + '</td><td class="n">' + n0(s.n) + (s.ov ? ' <span class="src" title="neist Overture Mapsist">(' + s.ov + ' Overture)</span>' : '') + '</td></tr>'; }).join('') +
       '</tbody></table>' + (list.length > 150 ? '<p class="src">Näidatud 150 / ' + list.length + '. Täpsusta otsingut.</p>' : '') + (!list.length ? '<p class="src">Ei leitud.</p>' : '');
   }
   function renderBrandDetail(el) {
@@ -774,7 +775,7 @@
     else cand.sort(function (a, b) { return (b.ala || 0) - (a.ala || 0); });
     var st = brandStats().filter(function (s) { return s.name === S.brand; })[0];
     el.innerHTML = '<div class="lh" style="margin-top:0"><button type="button" class="lnk" id="bBack">← Kõik brändid</button></div><h2>' + esc(S.brand) + '</h2>' +
-      '<p class="src">' + esc(st ? S.pois.cats[st.cat] : '') + ' · ' + NF.format(pts.length) + ' asukohta OpenStreetMapis</p>' +
+      '<p class="src">' + esc(st ? S.pois.cats[st.cat] : '') + ' · ' + NF.format(pts.length) + ' asukohta' + (st && st.ov ? ' (OpenStreetMap ' + (pts.length - st.ov) + ', Overture Maps ' + st.ov + ')' : ' (OpenStreetMap)') + '</p>' +
       '<h3>Asukohad maakonniti</h3><table class="t"><tbody>' + Object.keys(byMk).sort(function (a, b) { return byMk[b] - byMk[a]; }).map(function (k) { return '<tr><td>' + esc(k) + '</td><td class="n">' + byMk[k] + '</td></tr>'; }).join('') +
       '</tbody></table><p class="src">Maakond on määratud lähima arendusmaa järgi, seega ligikaudne.</p>' +
       '<h3>Laienemisvõimalused</h3><p class="src">Praeguse filtriga arendusmaad, mille <select id="bR" aria-label="Raadius" style="width:auto;min-height:32px;padding:2px 6px">' +
@@ -812,9 +813,9 @@
     h += '<p><button type="button" id="chkNow">Võrdle ametliku arvuga praegu</button> <span id="chkOut" class="src"></span></p>';
     h += '<h3>Teadaolevad piirangud</h3><ul class="ul">' + KKScore.CRITERIA.filter(function (c) { return !c.data; }).map(function (c) { return '<li>' + esc(c.name) + ': <span class="src">' + esc(c.why) + '</span></li>'; }).join('') +
       '<li>Maksustamishind: <span class="src">avaandmete väli maks_hind võib erineda kiirpäringus näidatud väärtusest (nt 66201:001:0582 puhul 58 813 € ja 33 443 €, kontrollitud 20.12.2026).</span></li>' +
-      '<li>Tegevuskohad: <span class="src">OpenStreetMap on vabatahtlike kaart; puuduv märge ei tõenda tegevuskoha puudumist.</span></li></ul>';
+      '<li>Tegevuskohad: <span class="src">OpenStreetMap (vabatahtlike kaart) ja tuntud kettide puuduvad asukohad Overture Mapsist. Ketid on tuvastatud nime, brändi ja operaatori järgi ning topeltkirjed ühendatud. Väga värske avamine või sulgemine võib veel puududa.</span></li></ul>';
     if (CRYPT) h += '<h3>Ligipääs</h3><p class="src">Andmed on krüpteeritud ja avanevad ainult parooliga.' + (remembered() ? ' Parool on selles seadmes meelde jäetud.' : '') + '</p><p><button type="button" id="forget">Unusta parool selles seadmes</button></p>';
-    h += '<h3>Allikad ja litsentsid</h3><p class="src">Maakataster, aluskaart, ortofoto ja katastripiirid: © Maa- ja Ruumiamet. Tegevuskohad: © OpenStreetMapi kaastöölised, ODbL. Lehe kood ja töötlus: Krundikaart.</p>';
+    h += '<h3>Allikad ja litsentsid</h3><p class="src">Maakataster, aluskaart, ortofoto ja katastripiirid: © Maa- ja Ruumiamet. Tegevuskohad: © OpenStreetMapi kaastöölised, ODbL; © Overture Maps Foundation, CDLA Permissive 2.0. Lehe kood ja töötlus: Krundikaart.</p>';
     $('statusBody').innerHTML = h;
   }
   function checkNow() {
@@ -1040,7 +1041,7 @@
         (a.d === Infinity ? 'Eestis lähedal asukohta pole' : 'Lähim ' + esc(a.b.name) + ' ' + km(a.d) + ' kaugusel, ketil on asukohti tavaliselt ' + km(a.b.spacing) + ' vahega') +
         ' · ' + a.b.n + ' asukohta Eestis · krunt sobib tüübile „' + esc(t ? t.name : a.b.type) + '“ ' + Math.round(a.f * 100) + ' %</small></div>';
     });
-    return h + '<p class="src" style="margin-bottom:0">Soovitus arvestab keti asukohtade tühimikku, krundi sobivust keti tüüpilisele asukohale, keti suurust ja ümbruse aktiivsust (OpenStreetMap). Huvi tuleb kinnitada rentnikuga.</p></div>';
+    return h + '<p class="src" style="margin-bottom:0">Soovitus arvestab keti asukohtade tühimikku, krundi sobivust keti tüüpilisele asukohale, keti suurust ja ümbruse aktiivsust (tegevuskohtade andmed). Huvi tuleb kinnitada rentnikuga.</p></div>';
   }
   function renderLegend() {
     if (!legend) return;
@@ -1203,7 +1204,7 @@
   }
   function poiPopup(q) {
     var br = q[4] >= 0 ? S.pois.brands[q[4]] : '';
-    L.popup().setLatLng([q[0], q[1]]).setContent('<b>' + esc(q[3]) + '</b><br>' + esc(S.pois.cats[q[2]] || '') + (br && br !== q[3] ? ' · ' + esc(br) : '') + '<br><span class="src">OpenStreetMap</span>').openOn(map);
+    L.popup().setLatLng([q[0], q[1]]).setContent('<b>' + esc(q[3]) + '</b><br>' + esc(S.pois.cats[q[2]] || '') + (br && br !== q[3] ? ' · ' + esc(br) : '') + '<br><span class="src">' + (q[6] === 1 ? 'Overture Maps' : 'OpenStreetMap') + '</span>').openOn(map);
   }
   function liveAt(lat, lon) {
     toast('Küsin ametlikust teenusest…');
