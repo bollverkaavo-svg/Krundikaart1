@@ -400,7 +400,9 @@ function townView() {
   const fuelPts = P.rows.filter((q) => q[2] === 2 && (FUELRE.test(String(q[3] || '')) || (q[4] >= 0 && FUELRE.test(P.brands[q[4]]))));
   const byTown = new Map();
   // linnad, mis on ise omavalitsused (Viljandi, Rakvere, Võru, Keila, Sillamäe, Loksa…), on andmetes ilma asustusüksuseta
-  const townOf = (p) => { const ay = String(p.ay || ''), ov = String(p.ov || ''); if (/ linn$/.test(ay)) return ay; return (!ay || ay === '-') && / linn$/.test(ov) ? ov : null; };
+  const DISTRICTS = process.argv.includes('--districts');
+  const townOf = (p) => { const ay = String(p.ay || ''), ov = String(p.ov || ''); if (/ linn$/.test(ay)) return ay;
+    if (DISTRICTS && / linnaosa$/.test(ay)) return ay + ', ' + ov; return (!ay || ay === '-') && / linn$/.test(ov) ? ov : null; };
   for (const p of rows) { if (p.lat == null) continue; const tn = townOf(p); if (!tn) continue; p._town = tn; (byTown.get(tn) || byTown.set(tn, []).get(tn)).push(p); }
   const towns = [];
   byTown.forEach((ps, name) => {
@@ -423,6 +425,11 @@ function townView() {
     const have = towns.filter((t) => t.d[ch.nm] <= 3000).sort((a, b) => a.pop[1] - b.pop[1]);
     return { ...ch, have, q20: have.length ? have[Math.floor(0.2 * (have.length - 1))].pop[1] : null, smallest: have[0] ? [have[0].name, have[0].pop[1]] : null };
   });
+  const chArg = process.argv.find((a) => a.startsWith('--chain='));
+  const chRe = chArg ? new RegExp(chArg.slice(8).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
+  const chPts = chRe ? P.rows.filter((q) => chRe.test(String(q[3] || '')) || (q[4] >= 0 && chRe.test(P.brands[q[4]]))) : [];
+  const chainOf = (t) => { if (!chRe) return null; let m = Infinity, n5 = 0; for (const q of chPts) { const x = distM(t.lat, t.lon, q[0], q[1]); if (x < m) m = x; if (x <= 5000) n5++; } return { lahimKm: +(m / 1000).toFixed(1), poode5km: n5 }; };
+  const discOf = (t) => ['Lidl', 'Maxima', 'Grossi', 'Rimi', 'Selver', 'Coop'].map((nm) => { const ch = chains.find((c) => c.nm === nm); if (!ch) return null; let m = Infinity; for (const q of ch.pts) { const x = distM(t.lat, t.lon, q[0], q[1]); if (x < m) m = x; } return [nm, +(m / 1000).toFixed(1)]; }).filter(Boolean);
   const peersOf = (t) => { let f = 1.5, pe = []; while (f <= 3) { pe = towns.filter((u) => u !== t && u.pop[1] >= t.pop[1] / f && u.pop[1] <= t.pop[1] * f); if (pe.length >= 5) break; f += 0.5; } return pe; };
   const res = [];
   for (const t of towns) {
@@ -454,7 +461,9 @@ function townView() {
   res.sort((a, b) => b.score * (b.cands.length ? 1 : 0.3) - a.score * (a.cands.length ? 1 : 0.3));
   return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), linnu: towns.length,
     ketid: info.map((c) => ({ kett: c.nm, kategooria: P.cats[c.cat], eestis: c.n, linnadesOlemas: c.have.length, lavi5km: c.q20, vaikseim: c.smallest })).sort((a, b) => b.eestis - a.eestis),
+    kett: chRe ? { otsing: chArg.slice(8), asukohti: chPts.length, asukohad: chPts.map((q) => [q[3], +q[0].toFixed(5), +q[1].toFixed(5)]) } : null,
     linnad: res.map((r) => ({ linn: r.t.name, vald: r.t.ov, maakond: r.t.mk, keskus: [+r.t.lat.toFixed(5), +r.t.lon.toFixed(5)], elanikud: r.t.pop, kinnistuid: r.t.n, skoor: +r.score.toFixed(2),
+      uuritavKett: chainOf(r.t), toidukettideKaugus: discOf(r.t),
       augud: r.gaps.slice(0, 12).map(({ s, type, ...g }) => g), olemas: r.present, toidukettePoode5km: r.groStores, elanikkePoeKohta: r.groStores ? Math.round(r.t.pop[1] / r.groStores) : null,
       krundid: r.cands.slice(0, 7).map((c) => ({ tunnus: c.e.p.t, aadress: c.e.p.adr, asula: c.e.p.ay, pindala: c.e.p.ala, ari: c.e.p.ar, tootmis: c.e.p.tt, omand: c.e.p.om,
         liiklus: c.e.p.tk, tee: c.e.p.tn, teeKaugus: c.e.p.td, kaugusKeskusest: Math.round(c.dc), liidetav: c.e.p.gN > 1 ? { ala: c.e.p.gA, uksusi: c.e.p.gN } : null,
