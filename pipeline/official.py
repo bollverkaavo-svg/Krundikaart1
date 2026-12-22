@@ -131,7 +131,8 @@ def r_maxima(w):
     url = "https://www.maxima.ee/kauplused"
     h = w.get(url)
     rows = []
-    for m in re.finditer(r'data-lat="([\d.]+)" data-lng="([\d.]+)" data-size="([^"]*)" data-address="([^"]*)"[^>]*data-status="([^"]*)"', h):
+    for m in re.finditer(r'data-lat="([\d.]+)"\s+data-lng="([\d.]+)"\s+data-size="([^"]*)"\s+data-address="([^"]*)"'
+                         r'(?:(?!data-lat=).){0,1500}?data-status="([^"]*)"', h, flags=re.S):
         if m[5] in ("open", ""):
             rows.append(_row(m[1], m[2], "Maxima " + m[3], m[4]))
     return {"Maxima": (_clean(rows), url)}
@@ -212,7 +213,7 @@ def r_euronics(w):
     url = "https://www.euronics.ee/kauplused"
     h = w.get(url)
     rows = [_row(a, b, n, ad) for a, b, n, ad in
-            re.findall(r'data-lat="([\d.]+)" data-lng="([\d.]+)" data-id="\d+" data-name="([^"]*)" data-address="([^"]*)"', h)]
+            re.findall(r'data-lat="([\d.]+)"\s+data-lng="([\d.]+)"\s+data-id="\d+"\s+data-name="([^"]*)"\s+data-address="([^"]*)"', h)]
     return {"Euronics": (_clean(rows), url)}
 
 
@@ -345,7 +346,7 @@ def r_decora(w):
     return {"Decora": (rows, url)}
 
 
-READERS = [r_coop, r_rimi, r_maxima, r_selver, r_circlek, r_alexela, r_jetoil, r_gym, r_euronics, r_bauhof, r_puumarket,
+READERS = [r_coop, r_rimi, r_maxima, r_selver, r_circlek, r_jetoil, r_gym, r_euronics, r_bauhof, r_puumarket,
            r_pizzakiosk, r_benu, r_euroapteek, r_apotheka, r_sudameapteek, r_myfitness, r_ehituseabc, r_decora]
 NEEDS_GEOCODE = {"MyFitness", "Ehituse ABC", "Decora", "Apotheka", "Südameapteek"}
 

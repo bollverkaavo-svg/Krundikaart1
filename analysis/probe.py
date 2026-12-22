@@ -15,7 +15,7 @@ if sys.argv[1:2] == ["official"]:  # kettide lehtede kontroll: mida tavaline pä
     import official
     w = official.Web(print)
     for u, pats in [("https://www.maxima.ee/kauplused", ["data-lat=", "data-status", "data-address"]),
-                    ("https://www.selver.ee/kauplused", ["StoreDetailsTile", "daddr=", "__INITIAL_STATE__", "Arsenali"]),
+                    ("https://www.selver.ee/kauplused", ["latitude", "__INITIAL_STATE__", "Arsenali", "storelocator", "Erika tn 14"]),
                     ("https://www.euronics.ee/kauplused", ["data-lat=", "data-name", "maps-list"])]:
         try:
             h = w.get(u)
@@ -23,7 +23,7 @@ if sys.argv[1:2] == ["official"]:  # kettide lehtede kontroll: mida tavaline pä
             print(u, "VIGA", e)
             continue
         print(u, len(h), {p: h.count(p) for p in pats})
-        for p in pats[:1]:
+        for p in pats[:1] + (["Erika tn 14", "Arsenali"] if "selver" in u else []):
             i = h.find(p)
             if i >= 0:
                 print("   ", re.sub(r"\s+", " ", h[max(0, i - 300):i + 400]))
