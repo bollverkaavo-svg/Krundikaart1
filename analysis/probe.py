@@ -32,64 +32,107 @@ CHAINS = [  # nimi, kategooria, muster (nimi/bränd/operaator)
 ]
 
 
-def overpass_audit():
+def chain_of(txt):
+    for c, pat in CHAINS:
+        if re.search(pat, txt or "", re.I):
+            return c
+    return None
+
+
+def dist(a, b, c, d):
+    import math
+    kx = 111320 * math.cos(math.radians((a + c) / 2))
+    return math.hypot((a - c) * 111320, (b - d) * kx)
+
+
+def grid(points):
+    g = collections.defaultdict(list)
+    for p in points:
+        g[(int(p[0] / 0.01), int(p[1] / 0.02))].append(p)
+    return g
+
+
+def near(g, lat, lon, r):
+    best = 1e9
+    gy, gx = int(lat / 0.01), int(lon / 0.02)
+    for y in (gy - 1, gy, gy + 1):
+        for x in (gx - 1, gx, gx + 1):
+            for p in g.get((y, x), ()):
+                best = min(best, dist(lat, lon, p[0], p[1]))
+    return best
+
+
+def osm_chains():
     t = time.time()
-    st, _, _, raw = get(build.OVERPASS, timeout=420, data=urllib.parse.urlencode({"data": build.OVERPASS_Q}).encode(), headers={"Accept": "*/*"})
-    print(f"\n== Overpass: HTTP {st}, {len(raw)//1024} kB, {time.time()-t:.0f} s")
-    if st != 200:
-        return
+    raw = build.http(build.OVERPASS, data=urllib.parse.urlencode({"data": build.OVERPASS_Q}).encode(), timeout=420)
     els = json.loads(raw).get("elements", [])
-    raw_brand = collections.Counter()
-    res = {c: collections.Counter() for c, _ in CHAINS}
-    ex = {c: [] for c, _ in CHAINS}
+    print(f"\n== Overpass: {len(els)} elementi, {time.time()-t:.0f} s")
+    pts = collections.defaultdict(list); bycnt = collections.Counter(); ex = collections.defaultdict(list); raw_brand = collections.Counter()
     for e in els:
         tg = e.get("tags") or {}
+        lat = e.get("lat", (e.get("center") or {}).get("lat")); lon = e.get("lon", (e.get("center") or {}).get("lon"))
+        if lat is None:
+            continue
         b = tg.get("brand") or ""
         if b:
             raw_brand[b] += 1
         txt = " | ".join(x for x in (tg.get("name"), b, tg.get("operator"), tg.get("brand:et")) if x)
-        for c, pat in CHAINS:
-            if re.search(pat, txt, re.I):
-                kind = "brand" if re.search(pat, b, re.I) else "name"
-                res[c][kind] += 1
-                if kind == "name" and len(ex[c]) < 4:
-                    ex[c].append((tg.get("name") or "")[:40] + " [" + (tg.get("shop") or tg.get("amenity") or "") + "]")
-                break
-    print(f"elemente {len(els)}; brändisildiga {sum(raw_brand.values())}")
-    print("\n-- ketid: brändisildiga / ainult nime järgi / näited")
+        c = chain_of(txt)
+        if not c:
+            continue
+        kind = "brand" if chain_of(b) == c else "name"
+        bycnt[(c, kind)] += 1
+        if kind == "name" and len(ex[c]) < 3:
+            ex[c].append((tg.get("name") or "")[:34] + "[" + (tg.get("shop") or tg.get("amenity") or "") + "]")
+        g = grid(pts[c])
+        if near(g, lat, lon, 60) > 60:
+            pts[c].append((lat, lon))
+    return pts, bycnt, ex, raw_brand
+
+
+def overture_places():
+    import duckdb
+    con = duckdb.connect(); con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
+    rels = sorted(r[0] for r in con.execute("SELECT DISTINCT regexp_extract(file, 'release/([^/]+)/', 1) FROM glob('s3://overturemaps-us-west-2/release/*/theme=places/type=place/*.parquet')").fetchall())
+    rel = rels[-1]
+    src = f"read_parquet('s3://overturemaps-us-west-2/release/{rel}/theme=places/type=place/*.parquet')"
+    cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src} LIMIT 0").fetchall()]
+    print(f"\n== Overture {rel}; veerud: {', '.join(cols)}")
+    st = "operating_status" if "operating_status" in cols else "NULL"
+    q = f"""SELECT names.primary, brand.names.primary, categories.primary, confidence, addresses[1].freeform, addresses[1].locality, addresses[1].country,
+            {st}, ST_Y(geometry), ST_X(geometry) FROM {src}
+            WHERE bbox.xmin > 21.6 AND bbox.xmax < 28.25 AND bbox.ymin > 57.5 AND bbox.ymax < 59.75"""
+    con.execute("INSTALL spatial; LOAD spatial;")
+    rows = con.execute(q).fetchall()
+    rows = [r for r in rows if (r[6] or "EE") == "EE"]
+    print(f"kohti Eestis {len(rows)}; staatus: {collections.Counter(r[7] for r in rows).most_common(5)}")
+    return rows
+
+
+def audit():
+    pts, bycnt, ex, raw_brand = osm_chains()
+    ov = overture_places()
+    ovc = collections.defaultdict(list)
+    for r in ov:
+        c = chain_of(" | ".join(x for x in (r[0], r[1]) if x))
+        if c and (r[3] or 0) >= 0.5 and r[7] not in ("permanently_closed", "temporarily_closed"):
+            ovc[c].append(r)
+    print("\nkett               OSM-bränd OSM-nimi OSM-kokku | Overture | ainult Overture (näited)")
     for c, _ in CHAINS:
-        print(f"{c:18s} {res[c]['brand']:4d} {res[c]['name']:4d}  {'; '.join(ex[c])}")
-    print("\n-- sagedasemad brändisildid")
-    for b, n in raw_brand.most_common(90):
-        print(f"{n:4d} {b}")
-
-
-def overture_probe():
-    print("\n== Overture Maps places")
-    try:
-        import duckdb
-    except ImportError:
-        print("duckdb puudub"); return
-    con = duckdb.connect()
-    con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
-    try:
-        rels = [r[0] for r in con.execute("SELECT DISTINCT regexp_extract(file, 'release/([^/]+)/', 1) FROM glob('s3://overturemaps-us-west-2/release/*/theme=places/type=place/*.parquet')").fetchall()]
-        rels.sort(); print("väljalasked:", rels[-4:])
-    except Exception as e:  # noqa: BLE001
-        print("glob ebaõnnestus:", str(e)[:200]); return
-    rel = rels[-1]; t = time.time()
-    q = f"""SELECT brand.names.primary b, count(*) n, avg(confidence) c FROM read_parquet('s3://overturemaps-us-west-2/release/{rel}/theme=places/type=place/*.parquet')
-            WHERE bbox.xmin > 21.6 AND bbox.xmax < 28.25 AND bbox.ymin > 57.5 AND bbox.ymax < 59.75 GROUP BY 1 ORDER BY 2 DESC LIMIT 70"""
-    try:
-        rows = con.execute(q).fetchall()
-    except Exception as e:  # noqa: BLE001
-        print("päring ebaõnnestus:", str(e)[:300]); return
-    print(f"päring {time.time()-t:.0f} s")
-    for b, n, c in rows:
-        print(f"{n:6d} {c or 0:.2f} {b}")
+        g = grid(pts[c]); only = []
+        og = grid([])
+        for r in ovc[c]:
+            if near(g, r[8], r[9], 150) > 150 and near(og, r[8], r[9], 80) > 80:
+                only.append(r); og = grid([(x[8], x[9]) for x in only])
+        exs = "; ".join(f"{(r[0] or '')[:26]}/{(r[5] or '')[:12]}/{r[3]:.2f}" for r in only[:3])
+        print(f"{c:18s} {bycnt[(c,'brand')]:8d} {bycnt[(c,'name')]:8d} {len(pts[c]):9d} | {len(ovc[c]):8d} | {len(only):3d} {exs}")
+    print("\nOSM nime järgi leitud näited: ")
+    for c, _ in CHAINS:
+        if ex[c]:
+            print(f"  {c}: {'; '.join(ex[c])}")
+    print("\n-- OSM sagedasemad brändisildid")
+    print("; ".join(f"{b}={n}" for b, n in raw_brand.most_common(120)))
 
 
 if __name__ == "__main__":
-    what = sys.argv[1:] or ["osm", "overture"]
-    if "osm" in what: overpass_audit()
-    if "overture" in what: overture_probe()
+    audit()
