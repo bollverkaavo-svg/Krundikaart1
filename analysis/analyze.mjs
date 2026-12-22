@@ -302,7 +302,16 @@ function groceryView(minA, maxA) {
     puuduvadKetid: x.missing.slice(0, 6).map((c) => [c.name, +(c.d / 1000).toFixed(1), c.sp ? +(c.sp / 1000).toFixed(1) : null, c.n]),
     ...(deep ? { ankurrentnikud: anchors(p, 6), umbrus: surround(p) } : {}) }; };
   const byMk = {}; res.forEach((x) => { const k = x.p.mk || '—'; (byMk[k] = byMk[k] || []).length < 3 && byMk[k].push(x); });
-  return { vahemik: [minA, maxA], valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), kandidaate: res.length, parimad: res.slice(0, 30).map((x, i) => one(x, i < 12)),
+  // linnad, kust mõni suur kett puudub (lähim üle 8 km): parim krunt asula kohta, järjestus elanike ja puuduvate kettide järgi
+  const MAJOR = { Lidl: 1, Rimi: 0.9, Selver: 0.9, Maxima: 0.8, Grossi: 0.6 };
+  const gapRows = res.map((x) => { const miss = x.chains.filter((c) => MAJOR[c.name] && c.d > 8000);
+    const w = miss.reduce((a, c) => a + MAJOR[c.name], 0); const pop5 = x.p.pop5 || 0;
+    return { x, miss, w, g: w * Math.min(1, pop5 / 15000) * (x.g.s.overall / 100) * (0.6 + 0.4 * Math.min(1, ((x.p.tk || 0) / 8000))) }; })
+    .filter((r) => r.w > 0 && (r.x.p.pop5 || 0) >= 5000).sort((a, b) => b.g - a.g);
+  const seenTown = new Set(), gapTowns = [];
+  for (const r of gapRows) { const k = (r.x.p.ov || '') + '|' + (r.x.p.ay || ''); if (seenTown.has(k)) continue; seenTown.add(k); gapTowns.push(r); if (gapTowns.length >= 15) break; }
+  return { vahemik: [minA, maxA], valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), kandidaate: res.length,
+    ketiAugud: gapTowns.map((r) => ({ ...one(r.x, true), puudu8km: r.miss.map((c) => [c.name, +(c.d / 1000).toFixed(1)]), auguSkoor: +r.g.toFixed(3) })), parimad: res.slice(0, 30).map((x, i) => one(x, i < 12)),
     maakonniti: Object.fromEntries(Object.entries(byMk).map(([k, xs]) => [k, xs.map((x) => one(x, false))])) };
 }
 const groArg = process.argv.find((a) => a.startsWith('--grocery'));
