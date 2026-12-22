@@ -149,6 +149,80 @@ button{border-color:#d7e1db;border-radius:11px}
 table.t th{text-transform:none}
 #toast{border-radius:12px;box-shadow:0 10px 30px #0004}
 dialog{border-radius:20px}
+/* ---- kaart 3.0: liikumine, märgid ja nupud nagu varasemas versioonis ---- */
+.legend{position:static;max-width:300px}
+.mapctl{position:static;display:flex;gap:8px;flex-wrap:wrap;max-width:none;justify-content:flex-start}
+.kk-row{display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100vw - 120px)}
+.kk-ctl,.mapctl .seg,.mapctl .tg{background:#fff;border:0;border-radius:12px;box-shadow:0 2px 10px #0b2a1f2e}
+.mapctl .seg{padding:4px;gap:3px;display:flex}
+.mapctl .seg button,.mapctl .tg{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:6px 12px;font-size:14px;font-weight:700;color:var(--ink);border:0;background:transparent;border-radius:9px;box-shadow:none}
+.mapctl .tg{background:#fff;min-height:46px;padding:8px 14px;box-shadow:0 2px 10px #0b2a1f2e;border-radius:12px}
+.mapctl .tg.ic{padding:8px 12px}
+.mapctl .seg button[aria-pressed=true],.mapctl .tg[aria-pressed=true]{background:var(--g);color:#fff}
+.kk-col{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.kk-ctl{overflow:hidden;display:flex;flex-direction:column}
+.kk-ib{width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:#fff;display:grid;place-items:center;font-size:24px;font-weight:500;color:var(--ink)}
+.kk-ib:hover{background:#f1f6f3}.kk-ib:disabled{color:#b5c0ba;cursor:default;background:#fff}
+.kk-zoom .kk-ib+.kk-ib{border-top:1px solid var(--line)}
+.kk-ib[aria-pressed=true]{background:#e6f3ec;color:var(--g)}
+.kk-pill{display:flex;align-items:stretch;background:#fff;border-radius:12px;box-shadow:0 2px 10px #0b2a1f2e;overflow:hidden;margin-bottom:6px!important}
+.kk-pill .pb,.kk-pill .pl{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 15px;font-size:14.5px;font-weight:700;border:0;border-radius:0;background:#fff;color:var(--ink);white-space:nowrap}
+.kk-pill .pb:hover{background:#f1f6f3}.kk-pill .pb.dark{background:var(--g);color:#fff}.kk-pill .pb.dark:hover{filter:brightness(1.08)}
+.kk-pill .pb+.pb,.kk-pill .pb+.pl{border-left:1px solid var(--line)}
+.kk-pill .pl{font-weight:600;color:var(--ink);cursor:default}
+.leaflet-control-scale-line{border:2px solid #2b3a34;border-top:0;background:#ffffffd9;font-weight:700;color:#2b3a34;padding:1px 6px;font-size:11.5px}
+.kk-att{background:#ffffffd9;border-radius:6px 0 0 0;margin:0!important;padding:2px 7px;font-size:11.5px;color:#46554e}
+.kk-att .att{border:0;background:none;padding:0;min-height:0;font-weight:500;font-size:11.5px;color:#46554e}.kk-att a{color:#46554e;text-decoration:none}
+.kk-att .attx{max-width:320px;padding:4px 0 2px;line-height:1.35}.kk-att .attx a{text-decoration:underline}
+.kk-legend{background:#ffffffeb;backdrop-filter:blur(6px);border-radius:12px;box-shadow:0 2px 10px #0b2a1f26;padding:7px 12px;font-size:12.5px;font-weight:700;display:flex;gap:4px 12px;flex-wrap:wrap;max-width:min(330px,calc(100vw - 140px));margin-bottom:8px!important}
+.kk-legend[hidden]{display:none}.kk-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}.kk-legend .lg-b{display:contents;font-weight:600}
+.kk-canvas{position:absolute;left:0;top:0;pointer-events:none}
+.kk-bub,.kk-clu,.kk-lab{width:0!important;height:0!important;background:none;border:0;overflow:visible}
+.kk-bub .bb,.kk-clu .cc{position:absolute;left:0;top:0;transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;transition:transform .12s}
+.kk-bub .bb{background:var(--g);border:3px solid #fff;box-shadow:0 0 0 5px #0f5a4433,0 4px 12px #0007;font-size:14.5px}
+.kk-clu .cc{background:var(--g);border:2.5px solid #fff;box-shadow:0 0 0 5px #0f5a4430,0 2px 8px #0005;font-size:13px}
+.kk-bub:hover .bb,.kk-clu:hover .cc,.kk-bub:focus-visible .bb,.kk-clu:focus-visible .cc{transform:translate(-50%,-50%) scale(1.09)}
+.kk-bub:focus-visible,.kk-clu:focus-visible,.kk-lab:focus-visible{outline:0}.kk-bub:focus-visible .bb,.kk-clu:focus-visible .cc,.kk-lab:focus-visible .lb{outline:3px solid #f2b33d;outline-offset:2px}
+.kk-lab .lb{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 9px));display:flex;align-items:center;gap:7px;background:#fff;border-radius:99px;padding:3px 11px 3px 3px;box-shadow:0 2px 8px #0b2a1f40;font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.kk-lab .lb b{min-width:24px;height:24px;border-radius:12px;padding:0 6px;display:grid;place-items:center;color:#fff;font-size:12px;background:var(--mut)}
+.kk-lab .lb:not(:has(b)){padding-left:11px}
+.kk-lab .k-ari b{background:var(--ari)}.kk-lab .k-toot b{background:var(--toot)}.kk-lab .k-both b{background:var(--both)}
+.kk-lab .lb:hover{box-shadow:0 0 0 2px var(--ink),0 3px 10px #0b2a1f55}
+.kk-lab .lb.sel{color:#fff;box-shadow:0 0 0 3px #101a16,0 4px 14px #0007;background:var(--mut)}
+.kk-lab .lb.sel.k-ari{background:var(--ari)}.kk-lab .lb.sel.k-toot{background:var(--toot)}.kk-lab .lb.sel.k-both{background:var(--both)}
+.kk-lab .lb.sel b{background:#fff;color:var(--ink)}
+body.wide .app{grid-template-columns:minmax(0,1fr)}body.wide #panel{display:none}
+.search{display:flex;align-items:center}
+.search input{padding-right:42px}
+.search input::-webkit-search-cancel-button{display:none}
+#qClear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:34px;padding:0;border:0;border-radius:10px;background:transparent;color:var(--mut);font-size:22px;line-height:1;display:grid;place-items:center}
+#qClear:hover{background:var(--bg2)}
+.sg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px}
+.sg>svg{color:var(--g)}.sg em{font-style:normal;font-weight:800;font-size:13px;color:var(--g);white-space:nowrap}
+.sg.pl em{color:var(--mut);font-weight:600}.sg.out b{color:var(--mut)}
+.item{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 13px;padding:10px;align-items:start}
+.item .th{position:relative;width:84px;height:84px;border-radius:11px;overflow:hidden;background:#c9d3cd linear-gradient(135deg,#d6dfda,#bfcac4);display:block}
+.item .th svg{position:absolute;inset:0;width:100%;height:100%}.item .th path,.item .th circle{fill:#d7ff6b30;stroke:#d7ff6b;stroke-width:2.2}
+.item .th.k-toot path,.item .th.k-toot circle{fill:#63d4ff30;stroke:#63d4ff}.item .th.k-both path{fill:#e0b6ff30;stroke:#e9c7ff}
+.item .rk{position:absolute;left:6px;top:6px;z-index:1;min-width:22px;height:22px;padding:0 5px;border-radius:7px;background:#fff;color:var(--ink);font-style:normal;font-weight:800;font-size:12px;display:grid;place-items:center;box-shadow:0 1px 4px #0004}
+.item .rk:empty{display:none}
+.item .ib{display:grid;gap:3px}.item .ad{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.item .sub{color:var(--mut);font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.item .sp{background:#e6f3ec;color:var(--g);font-weight:800;font-size:12.5px;border-radius:7px;padding:1px 7px}
+.item .pu{font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px}.item .pu::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.item .pu.k-ari{color:var(--ari)}.item .pu.k-toot{color:var(--toot)}.item .pu.k-both{color:var(--both)}.item .pu.k-other{color:var(--mut)}
+.item .mm{display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}.item .mm span{display:inline-flex;align-items:center;gap:5px}.item .mm svg{color:var(--mut)}
+.item .chips{margin:3px 0 0}
+.dnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 10px}
+.dnav .pb2{min-height:38px;padding:6px 12px;background:#e6f3ec;border:0;color:var(--g);font-weight:800}
+.dnav .pn{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}.dnav .pn button,.dnav .dx{width:38px;height:38px;min-height:38px;padding:0;font-size:20px;line-height:1;display:grid;place-items:center}
+.dnav .pn button:disabled{opacity:.35;cursor:default}
+.chip.tun{border:0;min-height:26px;cursor:pointer;font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0}
+.tile{background:#e9f4ee;border-radius:13px;padding:10px 12px}.tile small{display:block;color:var(--mut);font-size:12.5px;font-weight:600;line-height:1.25;margin-bottom:3px}.tile b{font-size:17.5px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.acts2{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.btnl{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 14px;border-radius:11px;border:1px solid #d7e1db;background:#fff;color:var(--ink);font-weight:700;font-size:14px;text-decoration:none}
+a.pri.btnl{background:var(--g);border-color:var(--g);color:#fff}a.btnl:hover,button.btnl:hover{filter:brightness(.97)}a.pri.btnl:hover{filter:brightness(1.1)}
 @media(max-width:820px){
   .modes{display:none}.brand{font-size:16px;gap:7px}.top{gap:8px;padding:0 10px}
   .app{grid-template-columns:minmax(0,1fr);grid-template-rows:42vh minmax(0,1fr)}
@@ -157,8 +231,19 @@ dialog{border-radius:20px}
   .mobileToggle button[aria-pressed=true]{background:#fff;color:var(--g2);box-shadow:0 1px 3px #0002}
   #panel{border-radius:18px 18px 0 0;margin-top:-14px;position:relative;z-index:850;box-shadow:0 -6px 20px #0b2a1f22;border-top:0}
   .top{height:56px}.app{top:56px}.loading{inset:56px 0 0 0}
-  .mapctl{max-width:96%}
-  .legend{bottom:24px;font-size:11px;max-width:calc(100% - 76px)}
+  .kk-row{max-width:calc(100vw - 80px)}
+  body.wide .app{grid-template-rows:minmax(0,1fr)}
+}
+@media(max-width:600px){
+  .mapctl .seg button span,.mapctl .tg span{display:none}
+  .mapctl .seg button,.mapctl .tg{padding:6px 9px}.mapctl .tg{min-height:40px}
+  .kk-ib{width:40px;height:40px;min-height:40px}
+  .kk-pill .pb,.kk-pill .pl{min-height:38px;padding:6px 11px;font-size:13.5px}
+  .kk-legend{font-size:11.5px;padding:5px 9px;max-width:calc(100vw - 200px)}
+  .kk-pill .pb:not(.dark) span{display:none}.kk-pill .pb:not(.dark){padding:6px 10px}
+  .kk-pill .pb[data-pill=all] span{display:inline}
+  .tile{padding:8px 10px}.tile b{font-size:clamp(14.5px,4.3vw,17.5px)}
+  .item{grid-template-columns:72px minmax(0,1fr)}.item .th{width:72px;height:72px}
 }
 @media(max-width:520px){
   .sbt{display:none}#statusBtn{padding:7px 9px}
@@ -176,7 +261,7 @@ dialog{border-radius:20px}
 <button type="submit" class="pri" id="lockBtn">Ava</button><p id="lockErr" class="bad" role="alert" style="margin:0"></p></form></div>
 <header class="top">
   <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff" opacity=".18"/><path d="M6 19l10 5 10-5M6 14l10 5 10-5M16 6l10 5-10 5-10-5z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Krundikaart</span></a>
-  <div class="search"><input id="q" type="search" autocomplete="off" placeholder="Aadress, katastritunnus, asula, vald või maakond" aria-label="Otsi kinnistut" aria-controls="sugg"><div id="sugg" role="listbox"></div></div>
+  <div class="search"><input id="q" type="search" autocomplete="off" placeholder="Otsi aadressi, asulat, valda, maakonda või tunnust" aria-label="Otsi aadressi, asulat, valda, maakonda või katastritunnust" aria-controls="sugg"><button type="button" id="qClear" aria-label="Alusta uut otsingut">×</button><div id="sugg" role="listbox"></div></div>
   <nav class="modes" aria-label="Režiimid"><button type="button" data-mode="kinnistud" aria-pressed="true">Kinnistud</button><button type="button" data-mode="piirkonnad" aria-pressed="false">Piirkonnad</button><button type="button" data-mode="ettevotted" aria-pressed="false">Ettevõtted</button><a id="wsLink" target="_blank" rel="noopener">Minu projektid</a></nav>
   <button type="button" id="statusBtn">Andmed…</button>
 </header>
@@ -205,7 +290,7 @@ dialog{border-radius:20px}
       </details>
       <div class="grid2" style="margin-top:6px">
         <label class="f">Hinda arendustüübi järgi<select id="fType"></select></label>
-        <label class="f">Järjesta<select id="fSort"><option value="score">Sobivus</option><option value="areaD">Suuremad</option><option value="areaA">Väiksemad</option><option value="traffic">Liiklus</option><option value="group">Liidetav ala</option><option value="tax">Maksustamishind €/m²</option></select></label>
+        <label class="f">Järjesta<select id="fSort"><option value="score">Sobivus</option><option value="areaD">Suuremad</option><option value="areaA">Väiksemad</option><option value="traffic">Liiklus</option><option value="pop">Elanikud 5 km</option><option value="group">Liidetav ala</option><option value="tax">Maksustamishind €/m²</option></select></label>
       </div>
       <div class="row" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" id="weightsBtn">Kaalud</button><button type="button" id="saveFilter">Salvesta filter</button><select id="savedFilters" aria-label="Salvestatud filtrid" style="flex:1 1 160px;width:auto"><option value="">Salvestatud filtrid</option></select><button type="button" id="shareBtn" class="lnk">Kopeeri link</button></div>
       <div class="lh"><h2 id="count">Laadin…</h2><button type="button" class="lnk" id="csvBtn">CSV</button></div>
@@ -217,7 +302,7 @@ dialog{border-radius:20px}
     <section id="vBrands" hidden></section>
   </aside>
   <div id="map" role="region" aria-label="Kinnistute kaart"></div>
-  <div class="mapctl"><div class="seg" role="group" aria-label="Aluskaart" style="box-shadow:0 2px 8px #0002"><button type="button" data-base="kaart" aria-pressed="true">Kaart</button><button type="button" data-base="foto" aria-pressed="false">Ortofoto</button></div><button type="button" id="tgCad" aria-pressed="true">Kõik katastripiirid</button><button type="button" id="tgTraffic" aria-pressed="false">Liiklus</button><button type="button" id="tgPoi" aria-pressed="false">Poed ja teenused</button></div>
+  <div class="mapctl"><div class="seg" role="group" aria-label="Aluskaart"><button type="button" data-base="kaart" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13.5m6-11v13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Kaart</span></button><button type="button" data-base="foto" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Ortofoto</span></button></div><button type="button" class="tg" id="tgTraffic" aria-pressed="false" title="Liiklussagedus teedel"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14M6.5 16v2.5M17.5 16v2.5M4 16v-4l2-5h12l2 5v4M4 12h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>Liiklus</span></button><button type="button" class="tg ic" id="tgPoi" aria-pressed="false" title="Ettevõtted ja teenused kaardil" aria-label="Ettevõtted ja teenused kaardil"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16l-1.5-5h-13L4 9Zm0 0v1.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0V9M5.5 13v7h13v-7M10 20v-4h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button><button type="button" class="tg ic" id="tgCad" aria-pressed="true" title="Kõik katastripiirid (suum 14+)" aria-label="Kõik katastripiirid"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h9l3 9M13 11V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button></div>
 </main>
 <div class="loading" id="loading">Laadin ametlikke andmeid…</div>
 <dialog id="dStatus" aria-labelledby="dStatusT"><div class="dh"><h2 id="dStatusT">Andmed ja nende seis</h2><button type="button" class="lnk" data-close>Sulge</button></div><div class="db" id="statusBody"></div></dialog>

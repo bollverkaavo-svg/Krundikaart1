@@ -215,7 +215,7 @@ def build_outputs(state, ext=None):
         garea[g] = garea.get(g, 0) + (state[t]["p"].get("pindala") or 0)
         gcount[g] = gcount.get(g, 0) + 1
     ext = ext or {}
-    tr, bu = ext.get("traffic") or {}, ext.get("buildings") or {}
+    tr, bu, popx = ext.get("traffic") or {}, ext.get("buildings") or {}, ext.get("population") or {}
     look = {"mk": [], "ov": [], "ay": [], "om": []}
     li = {k: {} for k in look}
 
@@ -245,7 +245,8 @@ def build_outputs(state, ext=None):
                      p.get("maks_hind"), (p.get("muudet") or "")[:10], (p.get("registr") or "")[:10],
                      round(lat, 6) if lat else None, round(lon, 6) if lon else None, pp, rect, short,
                      sorted(pos[o] for o in nb.get(t, ())), garea[g] if gcount[g] > 1 else None, gcount[g]]
-                    + (list(tr[t]) if t in tr else [None, None, None]) + (list(bu[t]) if t in bu else [None, None, None]))
+                    + (list(tr[t]) if t in tr else [None, None, None]) + (list(bu[t]) if t in bu else [None, None, None])
+                    + (list(popx[t]) if t in popx else [None, None, None]))
         if polys:
             simp = []
             for poly in polys:
@@ -259,7 +260,8 @@ def build_outputs(state, ext=None):
             geoms[mk]["g"].append(simp)
     cols = ["tunnus", "aadress", "ay", "ov", "mk", "ari", "tootmis", "muud", "pindala", "omvorm", "registriosa",
             "maksustamishind", "muudet", "registreeritud", "lat", "lon", "kompaktsus", "taituvus", "lyhemKylg",
-            "naabrid", "grupiPindala", "grupiArv", "liiklus", "teeKaugus", "tee", "hooneid", "hooneala", "hooneidOsaliselt"]
+            "naabrid", "grupiPindala", "grupiArv", "liiklus", "teeKaugus", "tee", "hooneid", "hooneala", "hooneidOsaliselt",
+            "elanikud2", "elanikud5", "elanikud15"]
     bbox = {}
     for r in rows:
         if r[14] is None:
@@ -267,7 +269,7 @@ def build_outputs(state, ext=None):
         b = bbox.setdefault(r[4], [r[15], r[14], r[15], r[14]])
         b[0], b[1], b[2], b[3] = min(b[0], r[15]), min(b[1], r[14]), max(b[2], r[15]), max(b[3], r[14])
     return {"cols": cols, "rows": rows, **look, "tee": ext.get("roads") or [], "mkBbox": bbox,
-            "layers": {"traffic": bool(tr), "buildings": bool(bu)}}, geoms
+            "layers": {"traffic": bool(tr), "buildings": bool(bu), "population": bool(popx)}}, geoms
 
 
 # ---------------- OpenStreetMap tegevuskohad ----------------

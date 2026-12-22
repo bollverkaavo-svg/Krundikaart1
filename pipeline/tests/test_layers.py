@@ -1,5 +1,8 @@
+import io
 import json
+import math
 import os
+import zipfile
 import sys
 import tempfile
 import unittest
@@ -8,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 import build  # noqa: E402
 import layers  # noqa: E402
+import population  # noqa: E402
 from test_pipeline import VALJAVAHI, fake_fetch  # noqa: E402
 
 SQ = [[[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]]]
@@ -58,7 +62,7 @@ class Layers(unittest.TestCase):
         self.assertEqual(ext["buildings"]["B"][0], 0)
         self.assertEqual(ext["traffic"]["A"][0], 12000)
         self.assertEqual(tmap["names"], ["Tee"])
-        self.assertEqual([m["status"] for m in metas], ["ok", "ok"])
+        self.assertEqual([m["status"] for m in metas[:2]], ["ok", "ok"])
         st["B"]["p"]["geom_muudet"] = "2026-12-01"
         st = json.loads(json.dumps(st))
         lstate = json.loads(json.dumps(lstate))
@@ -77,10 +81,38 @@ class Layers(unittest.TestCase):
         self.assertEqual(metas[0]["status"], "vana")
         self.assertEqual(metas[1]["status"], "puudub")
 
+    def test_population_sums_parse_and_reuse(self):
+        cells = [[e, n, 1600] for e in range(500, 521) for n in range(6500, 6521)]
+        idx = population.Index(cells)
+        x, y = 510500.0, 6510500.0
+        self.assertAlmostEqual(idx.total(x, y, 2000), 1600 * math.pi * 4, delta=1100)
+        self.assertAlmostEqual(idx.total(x, y, 5000), 1600 * math.pi * 25, delta=2500)
+        self.assertEqual(idx.total(400000, 6400000, 2000), 0)
+        sq = [[[[510400, 6510400], [510600, 6510400], [510600, 6510600], [510400, 6510600], [510400, 6510400]]]]
+        st = {"A": {"p": {}, "g": G(sq)}}
+        grid = {"src": "test", "date": "2025-01-01", "cells": cells}
+        ext, _, metas, lstate = layers.update(st, {}, True, None, lambda *a: None, "2026-12-01T00:00:00+00:00",
+                                              fetch={"population": lambda: grid}, min_segments=1, min_buildings=1)
+        p2, p5, p15 = ext["population"]["A"]
+        self.assertTrue(18000 < p2 < 22300, p2)
+        self.assertTrue(p2 < p5 <= p15)
+        self.assertEqual(metas[2]["status"], "ok")
+        self.assertIn("01.01.2025", metas[2]["coverage"])
+        ext2, _, metas2, _ = layers.update(st, json.loads(json.dumps(lstate)), False, None, lambda *a: None,
+                                           "2026-12-02T00:00:00+00:00", fetch={}, min_segments=1)
+        self.assertEqual(ext2["population"]["A"], (p2, p5, p15), "värske ruutkaart võetakse olekust")
+        self.assertEqual(metas2[2]["lastSuccess"], "2026-12-01T00:00:00+00:00")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("rahvastik_1km_01012025.csv", '\ufeff"GRD_INSPIR";"RAHVAARV";"MEHED"\n"1kmN6465E0377";0;0\n"1kmN6584E0541";1234;600\n')
+        date, got = population.parse_zip(buf.getvalue())
+        self.assertEqual((date, got), ("2025-01-01", [[541, 6584, 1234]]))
+
     def test_main_writes_new_columns(self):
         fake, _ = fake_fetch([VALJAVAHI])
         fake["traffic"] = lambda: [(9000, "Rakvere–Haljala", 21, [(632700, 6582600), (632950, 6582600)])]
         fake["buildings"] = lambda add: (add([]) or 1, 1)
+        fake["population"] = lambda: {"src": "test", "date": "2025-01-01", "cells": [[e, n, 900] for e in range(625, 641) for n in range(6575, 6591)]}
         with tempfile.TemporaryDirectory() as d:
             build.main(["--out", d, "--full", "--full-day", "-1", "--skip-pois"], fetch=fake)
             data = json.load(open(os.path.join(d, "data", "parcels.json")))
@@ -90,6 +122,8 @@ class Layers(unittest.TestCase):
             self.assertEqual(data["tee"][row["tee"]], "Rakvere–Haljala")
             self.assertEqual((row["hooneid"], row["hooneala"], row["hooneidOsaliselt"]), (0, 0, 0))
             self.assertTrue(os.path.exists(os.path.join(d, "data", "traffic.json")))
+            self.assertTrue(row["elanikud2"] > 5000 and row["elanikud5"] > row["elanikud2"], (row["elanikud2"], row["elanikud5"]))
+            self.assertTrue(data["layers"]["population"])
             meta = json.load(open(os.path.join(d, "data", "meta.json")))
             self.assertEqual({l["id"]: l["status"] for l in meta["layers"]}["traffic"], "ok")
 

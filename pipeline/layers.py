@@ -7,6 +7,7 @@ import math
 from urllib.parse import urlencode
 
 import geo
+import population
 
 TRAFFIC_WFS = "https://teeregister.mnt.ee/290424/wfs"
 TRAFFIC_URL = "https://geoportaal.maaruum.ee/index.php?fatlayerid=liiklussagedus&lang_id=1&page_id=11&plugin_act=getfatlayerid"
@@ -315,4 +316,50 @@ def update(state, prev, full, http, log, now, fetch=None, min_segments=1000, min
         new_state["buildings"] = {"at": old.get("at"), "v": {t: list(v) for t, v in buildings.items()}, "gm": {t: gm[t] for t in buildings}}
     bmeta.setdefault("status", "puudub")
     metas.append(bmeta)
-    return {"traffic": traffic, "roads": roads, "buildings": buildings}, tmap, metas, new_state
+
+    # elanikud (ruutkaart kord kuus või täislaadimisel; raadiuste summad arvutatakse iga kord uuesti)
+    pmeta = {"id": "population", "name": "Elanikud (rahvastiku ruutkaart 1 km)", "source": "Statistikaamet", "url": population.PAGE,
+             "coverage": "elanike arv 2, 5 ja 15 km raadiuses kinnistu keskpunktist; ruudu sees eeldatakse ühtlast asustust"}
+    oldp = prev.get("population") or {}
+    grid = None
+    if full or not oldp.get("cells") or _age_days(oldp.get("at"), now) > 27:
+        try:
+            if fetch is not None and "population" not in fetch:
+                raise RuntimeError("andmeallikas puudub")
+            grid = fetch["population"]() if fetch is not None else population.fetch(http, log)
+            if len(grid["cells"]) < (1 if fetch is not None else 5000):
+                raise RuntimeError(f"liiga vähe asustatud ruute ({len(grid['cells'])})")
+            new_state["population"] = {"at": now, **grid}
+            pmeta.update(status="ok", lastSuccess=now)
+        except Exception as e:  # noqa: BLE001
+            grid = None
+            pmeta["error"] = f"uuendus ebaõnnestus: {e}"[:200]
+            log("rahvastik EBAÕNNESTUS:", e)
+    if grid is None and oldp.get("cells"):
+        grid = oldp
+        new_state["population"] = oldp
+        pmeta.setdefault("status", "ok" if "error" not in pmeta else "vana")
+        pmeta.setdefault("lastSuccess", oldp.get("at"))
+    pop = {}
+    if grid:
+        idx = population.Index(grid["cells"])
+        for t, p in polys.items():
+            cx, cy = geo.centroid(p)
+            pop[t] = idx.around(cx, cy)
+        pmeta.update(count=sum(c[2] for c in grid["cells"]), date=grid.get("date"))
+        if grid.get("date"):
+            pmeta["coverage"] = "seis " + ".".join(reversed(str(grid["date"]).split("-"))) + "; " + pmeta["coverage"]
+        log("rahvastik: kinnistuid", len(pop))
+    pmeta.setdefault("status", "puudub")
+    metas.append(pmeta)
+    return {"traffic": traffic, "roads": roads, "buildings": buildings, "population": pop}, tmap, metas, new_state
+
+
+def _age_days(at, now):
+    """Päevi kahe ISO-aja vahel; loetamatu aeg loetakse värskeks (testid kasutavad sümboolseid aegu)."""
+    import datetime as _dt
+    try:
+        a, b = _dt.datetime.fromisoformat(str(at)), _dt.datetime.fromisoformat(str(now))
+        return (b - a).total_seconds() / 86400
+    except (TypeError, ValueError):
+        return 0
