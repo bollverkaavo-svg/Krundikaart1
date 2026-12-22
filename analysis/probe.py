@@ -64,7 +64,13 @@ def near(g, lat, lon, r):
 
 def osm_chains():
     t = time.time()
-    raw = build.http(build.OVERPASS, data=urllib.parse.urlencode({"data": build.OVERPASS_Q}).encode(), timeout=420)
+    raw = None
+    for ep in (build.OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"):
+        try:
+            raw = build.http(ep, data=urllib.parse.urlencode({"data": build.OVERPASS_Q}).encode(), timeout=420)
+            print("Overpass:", ep); break
+        except Exception as e:  # noqa: BLE001
+            print("Overpass ebaõnnestus:", ep, str(e)[:100])
     els = json.loads(raw).get("elements", [])
     print(f"\n== Overpass: {len(els)} elementi, {time.time()-t:.0f} s")
     pts = collections.defaultdict(list); bycnt = collections.Counter(); ex = collections.defaultdict(list); raw_brand = collections.Counter()
