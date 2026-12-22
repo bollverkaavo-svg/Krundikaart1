@@ -23,7 +23,8 @@ import overture  # noqa: E402
 WFS = "https://gsavalik.envir.ee/geoserver/kataster/ows"
 LAYER = "kataster:ky_kehtiv"
 OVERPASS = "https://overpass-api.de/api/interpreter"
-OVERPASS_ALT = ["https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
+OVERPASS_ALT = ["https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                "https://overpass.kumi.systems/api/interpreter"]
 CQL = ("siht1 IN ('ARIMAA','TOOTMISMAA') OR siht2 IN ('ARIMAA','TOOTMISMAA') "
        "OR siht3 IN ('ARIMAA','TOOTMISMAA')")
 PROPS = ["tunnus", "l_aadress", "ay_nimi", "ov_nimi", "mk_nimi", "siht1", "siht2", "siht3",
@@ -309,19 +310,26 @@ def poi_cat(t):
     return 7
 
 
-def overpass(q):
-    """Overpass API päring; kui põhiserver ei vasta, proovitakse varuservereid."""
+def overpass(q, rounds=3, pause=60):
+    """Overpass API päring. Põhiserver on sageli hõivatud (502/504): proovitakse varuservereid ja siis uuesti ootega."""
     last = None
-    for ep in [OVERPASS] + OVERPASS_ALT:
-        try:
-            raw = http(ep, data=urllib.parse.urlencode({"data": q}).encode(), timeout=400, tries=2)
-            js = json.loads(raw)  # varuserver võib vastata HTML-veateatega või poolelijäänud päringuga
-            if not isinstance(js.get("elements"), list) or "error" in str(js.get("remark") or "").lower():
-                raise ValueError("vigane vastus: " + str(js.get("remark") or "elemendid puuduvad")[:120])
-            return raw
-        except Exception as e:  # noqa: BLE001
-            last = e
-            log("Overpass ei vastanud:", ep, str(e)[:120])
+    for rnd in range(rounds):
+        for ep in [OVERPASS] + OVERPASS_ALT:
+            try:
+                raw = http(ep, data=urllib.parse.urlencode({"data": q}).encode(), timeout=300, tries=1)
+                try:
+                    js = json.loads(raw)
+                except ValueError:
+                    raise ValueError("vastus ei ole JSON: " + raw[:80].decode("utf-8", "replace").replace("\n", " ")) from None
+                if not isinstance(js.get("elements"), list) or "error" in str(js.get("remark") or "").lower():
+                    raise ValueError("vigane vastus: " + str(js.get("remark") or "elemendid puuduvad")[:120])
+                return raw
+            except Exception as e:  # noqa: BLE001
+                last = e
+                log("Overpass ei vastanud:", ep, str(e)[:160])
+        if rnd + 1 < rounds:
+            log(f"Overpass: ükski server ei vastanud, ootan {pause * (rnd + 1)} s")
+            time.sleep(pause * (rnd + 1))
     raise RuntimeError(f"Overpass ebaõnnestus: {last}")
 
 

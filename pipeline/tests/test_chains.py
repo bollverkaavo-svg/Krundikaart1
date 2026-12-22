@@ -116,4 +116,20 @@ class OverpassFallbackTest(unittest.TestCase):
         finally:
             build.http, build.log = orig, logf
         self.assertEqual(json.loads(raw)["elements"], [{"type": "node"}])
-        self.assertEqual(calls, [build.OVERPASS] + build.OVERPASS_ALT)
+        self.assertEqual(calls, [build.OVERPASS] + build.OVERPASS_ALT[:2])
+
+    def test_all_servers_down_retries_then_fails(self):
+        calls = []
+
+        def fake_http(url, **kw):
+            calls.append(url)
+            raise RuntimeError("502")
+
+        orig, logf, sl = build.http, build.log, build.time.sleep
+        build.http, build.log, build.time.sleep = fake_http, (lambda *a: None), (lambda s: None)
+        try:
+            with self.assertRaises(RuntimeError):
+                build.overpass("q", rounds=2, pause=1)
+        finally:
+            build.http, build.log, build.time.sleep = orig, logf, sl
+        self.assertEqual(len(calls), 2 * (1 + len(build.OVERPASS_ALT)))
