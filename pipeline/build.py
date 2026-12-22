@@ -1,7 +1,7 @@
 """Krundikaardi andmetorustik: laadib ametlikud andmed, kontrollib neid ja kirjutab lehe andmefailid.
 
 Käivitus: python pipeline/build.py --out build/site --prev-url https://<kasutaja>.github.io/krundikaart/
-Ainult Pythoni standardteek. Kui kontroll ebaõnnestub, lõpetab veaga ja leht jääb eelmise kontrollitud andmestikuga.
+Pythoni standardteek; Overture Mapsi lugemiseks duckdb (valikuline). Kui kontroll ebaõnnestub, lõpetab veaga ja leht jääb eelmise kontrollitud andmestikuga.
 """
 import argparse
 import datetime as dt
@@ -15,12 +15,15 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chains  # noqa: E402
 import geo  # noqa: E402
 import layers as lay  # noqa: E402
+import overture  # noqa: E402
 
 WFS = "https://gsavalik.envir.ee/geoserver/kataster/ows"
 LAYER = "kataster:ky_kehtiv"
 OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS_ALT = ["https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 CQL = ("siht1 IN ('ARIMAA','TOOTMISMAA') OR siht2 IN ('ARIMAA','TOOTMISMAA') "
        "OR siht3 IN ('ARIMAA','TOOTMISMAA')")
 PROPS = ["tunnus", "l_aadress", "ay_nimi", "ov_nimi", "mk_nimi", "siht1", "siht2", "siht3",
@@ -306,11 +309,32 @@ def poi_cat(t):
     return 7
 
 
-def fetch_pois(raw=None):
+def overpass(q):
+    """Overpass API päring; kui põhiserver ei vasta, proovitakse varuservereid."""
+    last = None
+    for ep in [OVERPASS] + OVERPASS_ALT:
+        try:
+            return http(ep, data=urllib.parse.urlencode({"data": q}).encode(), timeout=400, tries=2)
+        except Exception as e:  # noqa: BLE001
+            last = e
+            log("Overpass ei vastanud:", ep)
+    raise RuntimeError(f"Overpass ebaõnnestus: {last}")
+
+
+MAIN_KINDS = {"fuel", "supermarket", "pharmacy", "fast_food", "doityourself", "hardware", "bank", "clothes", "electronics",
+              "sports", "fitness_centre", "optician", "furniture", "variety_store", "alcohol"}
+
+
+def fetch_pois(raw=None, ov_rows=None):
+    """Tegevuskohad: OpenStreetMap + teadaolevate kettide puuduvad asukohad Overture Mapsist.
+
+    Ketid tuvastatakse nime, brändi ja operaatori järgi (chains.py); sama koha topeltkirjed (punkt ja hoone, tankla ja
+    selle pood) ühendatakse. Rida: [lat, lon, kategooria, nimi, brändi indeks või -1, liik, allikas (0 OSM, 1 Overture)].
+    """
     if raw is None:
-        raw = http(OVERPASS, data=urllib.parse.urlencode({"data": OVERPASS_Q}).encode(), timeout=400)
+        raw = overpass(OVERPASS_Q)
     js = json.loads(raw)
-    brands, bi, rows = [], {}, []
+    items, spell = [], {}
     for e in js.get("elements", []):
         t = e.get("tags") or {}
         lat = e.get("lat", (e.get("center") or {}).get("lat"))
@@ -318,13 +342,77 @@ def fetch_pois(raw=None):
         name = t.get("name") or t.get("brand")
         if lat is None or not name:
             continue
-        b = t.get("brand") or ""
+        kind = t.get("shop") or t.get("amenity") or t.get("leisure") or ""
+        b = chains.norm_brand(t.get("brand"))
+        ch = chains.chain_for([t.get("name"), b, t.get("operator"), t.get("brand:et")], kind=kind)
+        if ch:
+            brand, grp, cat = ch
+        else:
+            brand, grp, cat = b, None, poi_cat(t)
+            if b and chains.chain_for([b]):  # keti silt teist liiki kohal (nt Rimi apteek): keti arvu ei moonuta
+                brand = ""
+            if brand:
+                spell.setdefault(brand.lower(), {}).setdefault(brand, 0)
+                spell[brand.lower()][brand] += 1
+        items.append([round(lat, 6), round(lon, 6), cat, name, brand, kind, grp])
+    # sama brändi eri kirjapildid (nt "meie toidukaubad" ja "Meie toidukaubad") üheks
+    best = {k: max(v.items(), key=lambda kv: kv[1])[0] for k, v in spell.items()}
+    for it in items:
+        if it[4] and it[6] is None:
+            it[4] = best.get(it[4].lower(), it[4])
+    # topeltkirjed: sama bränd (või brändita sama nimi ja kategooria) lähemal kui raadius
+    items.sort(key=lambda it: (it[5] not in MAIN_KINDS, it[5] in ("car_wash", "gas", "kiosk")))
+    grids, uniq = {}, []
+    for it in items:
+        key = ("b", it[4].lower()) if it[4] else ("n", it[3].lower(), it[2])
+        r = chains.RADIUS.get(it[6], 60) if it[6] else 40
+        g = grids.setdefault(key, chains.Grid())
+        if g.near(it[0], it[1], r) is not None:
+            continue
+        g.add(it[0], it[1], it)
+        uniq.append(it)
+    stats = {}
+    for it in uniq:
+        if it[6]:
+            stats.setdefault(it[4], [0, 0])[0] += 1
+    # Overture: ainult teadaolevad ketid, avatud, piisava kindlusega, mitte kontor/ladu/pakiautomaat, OSM-ist puuduv koht
+    added = 0
+    if ov_rows:
+        osm_g = {}
+        for it in uniq:
+            if it[6]:
+                osm_g.setdefault(it[4], chains.Grid()).add(it[0], it[1], it)
+        add_g = {}
+        for name, brand, c, conf, status, lat, lon in ov_rows:
+            if status in ("permanently_closed", "temporarily_closed") or (conf or 0) < 0.75 or chains.OV_SKIP.search(name or ""):
+                continue
+            ch = chains.chain_for([name, brand], ov_cat=c)
+            if not ch:
+                continue
+            bn, grp, cat = ch
+            if osm_g.get(bn) and osm_g[bn].near(lat, lon, 250) is not None:
+                continue
+            ag = add_g.setdefault(bn, chains.Grid())
+            if ag.near(lat, lon, 150) is not None:
+                continue
+            it = [lat, lon, cat, name, bn, c or "", grp, 1]
+            ag.add(lat, lon, it)
+            uniq.append(it)
+            stats.setdefault(bn, [0, 0])[1] += 1
+            added += 1
+    brands, bi, rows = [], {}, []
+    for it in uniq:
+        b = it[4] or ""
         if b and b not in bi:
             bi[b] = len(brands)
             brands.append(b)
-        kind = t.get("shop") or t.get("amenity") or t.get("leisure") or ""
-        rows.append([round(lat, 6), round(lon, 6), poi_cat(t), name, bi.get(b, -1), kind])
-    return {"cats": CATS, "brands": brands, "rows": rows}
+        rows.append([it[0], it[1], it[2], it[3], bi.get(b, -1), it[5], it[7] if len(it) > 7 else 0])
+    log("tegevuskohad:", len(js.get("elements", [])), "OSM-kirjet,", len(rows), "kohta pärast ühendamist, Overture lisas", added)
+    for n in chains.CHAIN_NAMES:
+        if n in stats:
+            log(f"  {n}: OSM {stats[n][0]}, Overture lisas {stats[n][1]}")
+    return {"cats": CATS, "brands": brands, "rows": rows, "src": ["OpenStreetMap", "Overture Maps"],
+            "chains": {k: v for k, v in stats.items()}}
 
 
 # ---------------- käivitus ----------------
@@ -415,9 +503,9 @@ def main(argv=None, fetch=None, pois_raw=None):
     except Exception as e:
         log("kõigi üksuste arvu ei saanud", e)
     prev_poi_layer = next((l for l in prev_meta.get("layers", []) if l.get("id") == "pois"), None)
-    poi_layer = {"id": "pois", "name": "Tegevuskohad", "source": "© OpenStreetMapi kaastöölised (ODbL), Overpass API",
+    poi_layer = {"id": "pois", "name": "Tegevuskohad", "source": "© OpenStreetMapi kaastöölised (ODbL), Overpass API; kettide puuduvad asukohad © Overture Maps Foundation (CDLA Permissive 2.0)",
                  "url": "https://www.openstreetmap.org/copyright",
-                 "coverage": "Kauplused, söögikohad, tanklad, apteegid, spordiklubid jm. Puuduv märge ei tõenda tegevuskoha puudumist."}
+                 "coverage": "Kauplused, söögikohad, tanklad, apteegid, spordiklubid jm. Ketid on tuvastatud nime järgi ja topeltkirjed ühendatud; teadaolevate kettide puuduvad asukohad on lisatud Overture Mapsist."}
     if a.skip_pois:
         prev_pois = read_prev(a.prev_url, "data/pois.json")
         if prev_pois:
@@ -427,12 +515,21 @@ def main(argv=None, fetch=None, pois_raw=None):
         else:
             poi_layer["status"] = "puudub"
     else:
+        ov = read_prev(a.prev_url, "data/state/overture.json.gz", gz=True)
+        if not test:
+            try:
+                ov = overture.fetch(log, ov)
+            except Exception as e:  # noqa: BLE001
+                log("Overture ebaõnnestus, kasutan eelmist seisu:", str(e)[:200])
+        if ov:
+            write_json(os.path.join(out, "state", "overture.json.gz"), ov, gz=True)
         try:
-            pois = fetch_pois(pois_raw)
+            pois = fetch_pois(pois_raw, (ov or {}).get("rows"))
             if len(pois["rows"]) < (1 if pois_raw else 5000):
                 raise RuntimeError(f"liiga vähe tegevuskohti: {len(pois['rows'])}")
             write_json(os.path.join(out, "pois.json"), pois)
-            poi_layer.update({"lastSuccess": now_iso(), "count": len(pois["rows"]), "status": "ok"})
+            poi_layer.update({"lastSuccess": now_iso(), "count": len(pois["rows"]), "status": "ok",
+                              "overture": (ov or {}).get("release")})
         except Exception as e:
             log("tegevuskohtade uuendus ebaõnnestus:", e)
             prev_pois = read_prev(a.prev_url, "data/pois.json")
