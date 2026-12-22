@@ -314,10 +314,14 @@ def overpass(q):
     last = None
     for ep in [OVERPASS] + OVERPASS_ALT:
         try:
-            return http(ep, data=urllib.parse.urlencode({"data": q}).encode(), timeout=400, tries=2)
+            raw = http(ep, data=urllib.parse.urlencode({"data": q}).encode(), timeout=400, tries=2)
+            js = json.loads(raw)  # varuserver võib vastata HTML-veateatega või poolelijäänud päringuga
+            if not isinstance(js.get("elements"), list) or "error" in str(js.get("remark") or "").lower():
+                raise ValueError("vigane vastus: " + str(js.get("remark") or "elemendid puuduvad")[:120])
+            return raw
         except Exception as e:  # noqa: BLE001
             last = e
-            log("Overpass ei vastanud:", ep)
+            log("Overpass ei vastanud:", ep, str(e)[:120])
     raise RuntimeError(f"Overpass ebaõnnestus: {last}")
 
 
@@ -539,7 +543,7 @@ def main(argv=None, fetch=None, pois_raw=None, ov_rows=None):
             prev_pois = read_prev(a.prev_url, "data/pois.json")
             if prev_pois:
                 write_json(os.path.join(out, "pois.json"), prev_pois)
-                poi_layer.update({k: prev_poi_layer.get(k) for k in ("lastSuccess", "count")} if prev_poi_layer else {})
+                poi_layer.update({k: prev_poi_layer.get(k) for k in ("lastSuccess", "count", "overture")} if prev_poi_layer else {})
                 poi_layer["status"] = "vana"
                 poi_layer["error"] = "Viimane uuendus ebaõnnestus, kuvatakse viimast kontrollitud seisu"
             else:

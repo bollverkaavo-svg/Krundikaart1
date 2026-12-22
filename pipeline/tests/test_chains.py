@@ -95,3 +95,25 @@ class ChainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverpassFallbackTest(unittest.TestCase):
+    def test_bad_reply_tries_next_server(self):
+        calls = []
+
+        def fake_http(url, **kw):
+            calls.append(url)
+            if url == build.OVERPASS:
+                return b"<html>502 Bad Gateway</html>"
+            if url == build.OVERPASS_ALT[0]:
+                return b'{"elements": [], "remark": "runtime error: Query timed out"}'
+            return b'{"elements": [{"type": "node"}]}'
+
+        orig, logf = build.http, build.log
+        build.http, build.log = fake_http, (lambda *a: None)
+        try:
+            raw = build.overpass("q")
+        finally:
+            build.http, build.log = orig, logf
+        self.assertEqual(json.loads(raw)["elements"], [{"type": "node"}])
+        self.assertEqual(calls, [build.OVERPASS] + build.OVERPASS_ALT)
