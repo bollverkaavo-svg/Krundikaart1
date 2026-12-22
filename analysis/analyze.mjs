@@ -254,6 +254,11 @@ function areaView(name) {
 }
 // --grocery=min-max: krundid toidupoele ja lisakasutusele (vaikimisi 5000–20000 m²): toidupoe sobivus, varustatus (elanikke poe kohta),
 // puuduvad toidukaubandusketid, liiklus ja mis mahub toidupoe kõrvale.
+// --outside=tallinn:20,tartu:12,parnu:10 jätab välja linnad koos lähivööndiga (raadius km linna keskusest)
+const CITY = { tallinn: [59.4370, 24.7536], tartu: [58.3780, 26.7290], parnu: [58.3859, 24.4971], narva: [59.3772, 28.1903] };
+const outArg = process.argv.find((a) => a.startsWith('--outside='));
+const OUTSIDE = outArg ? outArg.slice(10).split(',').map((x) => { const [k, r] = x.split(':'); return [CITY[k][0], CITY[k][1], (+r || 15) * 1000, k]; }) : [];
+const keepOut = (p) => OUTSIDE.every(([la, lo, r]) => distM(p.lat, p.lon, la, lo) > r);
 function groceryView(minA, maxA) {
   const SECOND = ['kiirtoit', 'tankla', 'arihoone', 'sport', 'auto', 'rent', 'tehno'];
   const groBrands = [];
@@ -267,7 +272,7 @@ function groceryView(minA, maxA) {
   const res = [];
   for (const e of evald) {
     const p = e.p;
-    if (!vacant(e) || !(p.ala >= minA && p.ala <= maxA) || (p.ar || 0) < 50 || p.lat == null) continue;
+    if (!vacant(e) || !(p.ala >= minA && p.ala <= maxA) || (p.ar || 0) < 50 || p.lat == null || !keepOut(p)) continue;
     const g = e.sc.find((x) => x.id === 'toidupood'); if (!g || g.s.overall == null) continue;
     if (!((p.pop5 || 0) >= 6000 || (p.tk || 0) >= 8000)) continue; // liiga väike teeninduspiirkond
     const room = p.ala - 4500; // toidupood: hoone u 1 500–2 000 m² + parkla ≈ 4 500 m² krundist
@@ -297,7 +302,7 @@ function groceryView(minA, maxA) {
     puuduvadKetid: x.missing.slice(0, 6).map((c) => [c.name, +(c.d / 1000).toFixed(1), c.sp ? +(c.sp / 1000).toFixed(1) : null, c.n]),
     ...(deep ? { ankurrentnikud: anchors(p, 6), umbrus: surround(p) } : {}) }; };
   const byMk = {}; res.forEach((x) => { const k = x.p.mk || '—'; (byMk[k] = byMk[k] || []).length < 3 && byMk[k].push(x); });
-  return { vahemik: [minA, maxA], kandidaate: res.length, parimad: res.slice(0, 30).map((x, i) => one(x, i < 12)),
+  return { vahemik: [minA, maxA], valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), kandidaate: res.length, parimad: res.slice(0, 30).map((x, i) => one(x, i < 12)),
     maakonniti: Object.fromEntries(Object.entries(byMk).map(([k, xs]) => [k, xs.map((x) => one(x, false))])) };
 }
 const groArg = process.argv.find((a) => a.startsWith('--grocery'));
