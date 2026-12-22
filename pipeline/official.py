@@ -4,6 +4,8 @@ Kasutaja lubas 22.12.2026 lugeda kettide avalikke kauplusenimekirju. Reeglid:
 - iga päringu enne kontrollitakse robots.txt-d (RFC 9309); kui see keelab, lehte ei loeta;
 - päringuid on vähe (üks-kaks lehte keti kohta päevas), järjestikku ja pausiga, ausa kasutajaagendiga;
 - kui leht keelab ligipääsu (403, robotikontroll), seda ei proovita mööda minna: keti andmed tulevad siis avaandmetest.
+  Nii on K-Rauta, Bauhausi, 24-7 Fitnessi (403/robotikontroll) ja Espaki (robots.txt) puhul. Selveri nimekiri laaditakse
+  aadressilt, mille robots.txt keelab, ja Alexela tanklate nimekirjas pole koordinaate: nende andmed on avaandmetest.
 All the Places (https://www.alltheplaces.xyz) avaldab kettide kodulehtedelt kogutud asukohad CC0 litsentsiga; neid kasutatakse
 kettide puhul, mille kohta seal Eesti andmed on.
 
@@ -138,18 +140,6 @@ def r_maxima(w):
     return {"Maxima": (_clean(rows), url)}
 
 
-def r_selver(w):
-    url = "https://www.selver.ee/kauplused"
-    h = w.get(url)
-    rows = []
-    for m in re.finditer(r'StoreDetailsTile__title">\s*(.*?)\s*</h4>(.*?)daddr=([\d.]+),([\d.]+)', h, flags=re.S):
-        if len(m[2]) > 6000:  # plokk ulatuks järgmisse poodi
-            continue
-        a = re.findall(r'<!---->\s*<div[^>]*>\s*([^<]+?)\s*</div>', m[2])
-        rows.append(_row(m[3], m[4], m[1], a[0] if a else ""))
-    return {"Selver": (_clean(rows), url)}
-
-
 def r_circlek(w):
     url = "https://www.circlek.ee/station-search"
     h = w.get(url).replace("\\/", "/")
@@ -160,24 +150,6 @@ def r_circlek(w):
         st, city = (json.loads('"' + a[-1][0] + '"'), json.loads('"' + a[-1][1] + '"')) if a else ("", "")
         rows.append(_row(m[1], m[2], "Circle K " + city if city else "Circle K", ", ".join(x for x in (st, city) if x)))
     return {"Circle K": (_clean(rows), url)}
-
-
-def r_alexela(w):
-    url = "https://www.alexela.ee/et/eraklient/teenused-teel/leia-lahim-teenindusjaam/tanklad-kohvik-poed-ja-muugipunktid"
-    h = w.get(url)
-    rows = []
-    for blob in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', h, flags=re.S):
-        try:
-            js = json.loads(blob)
-        except ValueError:
-            continue
-        for it in (js.get("itemListElement") or []) if isinstance(js, dict) else []:
-            p = it.get("item") or {}
-            g = p.get("geo") or {}
-            nm = p.get("name") or ""
-            if nm.lower().startswith("alexela"):
-                rows.append(_row(g.get("latitude"), g.get("longitude"), nm, p.get("address")))
-    return {"Alexela": (_clean(rows), url)}
 
 
 def r_jetoil(w):
@@ -346,7 +318,7 @@ def r_decora(w):
     return {"Decora": (rows, url)}
 
 
-READERS = [r_coop, r_rimi, r_maxima, r_selver, r_circlek, r_jetoil, r_gym, r_euronics, r_bauhof, r_puumarket,
+READERS = [r_coop, r_rimi, r_maxima, r_circlek, r_jetoil, r_gym, r_euronics, r_bauhof, r_puumarket,
            r_pizzakiosk, r_benu, r_euroapteek, r_apotheka, r_sudameapteek, r_myfitness, r_ehituseabc, r_decora]
 NEEDS_GEOCODE = {"MyFitness", "Ehituse ABC", "Decora", "Apotheka", "Südameapteek"}
 
