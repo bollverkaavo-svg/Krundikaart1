@@ -99,7 +99,7 @@ def overture_places():
     cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src} LIMIT 0").fetchall()]
     print(f"\n== Overture {rel}; veerud: {', '.join(cols)}")
     st = "operating_status" if "operating_status" in cols else "NULL"
-    q = f"""SELECT names.primary, brand.names.primary, categories.primary, confidence, addresses[1].freeform, addresses[1].locality, addresses[1].country,
+    q = f"""SELECT names.primary, brand.names.primary, basic_category, confidence, addresses[1].freeform, addresses[1].locality, addresses[1].country,
             {st}, ST_Y(geometry), ST_X(geometry) FROM {src}
             WHERE bbox.xmin > 21.6 AND bbox.xmax < 28.25 AND bbox.ymin > 57.5 AND bbox.ymax < 59.75"""
     con.execute("INSTALL spatial; LOAD spatial;")
