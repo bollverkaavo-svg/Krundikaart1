@@ -10,6 +10,27 @@ import build  # noqa: E402
 import chains  # noqa: E402
 import overture  # noqa: E402
 
+if sys.argv[1:2] == ["official"]:  # kettide lehtede kontroll: mida tavaline päring tagastab
+    import re
+    import official
+    w = official.Web(print)
+    for u, pats in [("https://www.maxima.ee/kauplused", ["data-lat=", "data-status", "data-address"]),
+                    ("https://www.selver.ee/kauplused", ["StoreDetailsTile", "daddr=", "__INITIAL_STATE__", "Arsenali"]),
+                    ("https://www.euronics.ee/kauplused", ["data-lat=", "data-name", "maps-list"])]:
+        try:
+            h = w.get(u)
+        except Exception as e:  # noqa: BLE001
+            print(u, "VIGA", e)
+            continue
+        print(u, len(h), {p: h.count(p) for p in pats})
+        for p in pats[:1]:
+            i = h.find(p)
+            if i >= 0:
+                print("   ", re.sub(r"\s+", " ", h[max(0, i - 300):i + 400]))
+        if not any(h.count(p) for p in pats):
+            print("   ALGUS:", re.sub(r"\s+", " ", h[:600]))
+    sys.exit(0)
+
 want = [w.strip() for w in " ".join(sys.argv[1:]).split(",") if w.strip()]
 ov = overture.fetch(build.log, None)
 pois = build.fetch_pois(None, ov["rows"])

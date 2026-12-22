@@ -162,7 +162,7 @@ def r_circlek(w):
 
 
 def r_alexela(w):
-    url = "https://www.alexela.ee/et/eraklient/teenused-teel/leia-lahim-teenindusjaam/tanklad-kohvik-pood-pesula"
+    url = "https://www.alexela.ee/et/eraklient/teenused-teel/leia-lahim-teenindusjaam/tanklad-kohvik-poed-ja-muugipunktid"
     h = w.get(url)
     rows = []
     for blob in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', h, flags=re.S):
