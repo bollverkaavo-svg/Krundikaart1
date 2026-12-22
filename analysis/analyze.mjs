@@ -329,7 +329,9 @@ function smallView() {
   const base = (p) => ({ tunnus: p.t, aadress: p.adr, koht: label(p), maakond: p.mk, pindala: p.ala, ari: p.ar, tootmis: p.tt, omand: p.om,
     liiklus: p.tk, tee: p.tn, teeKaugus: p.td, elanikud: [p.pop2, p.pop5, p.pop15], lat: p.lat, lon: p.lon, taituvus: p.rect, lyhemKylg: p.short,
     liidetav: p.gN > 1 ? { ala: p.gA, uksusi: p.gN } : null });
-  const cand = evald.filter((e) => vacant(e) && e.p.lat != null && keepOut(e.p));
+  // mastide, alajaamade jms rajatiste krundid on hooneregistri järgi „hooneta“, aga tegelikult hõivatud
+  const INFRA = /mast|alajaam|puurkaev|puhasti|pumbajaam|silo|katlamaja|tugijaam|veehaare|reservuaar/i;
+  const cand = evald.filter((e) => vacant(e) && e.p.lat != null && keepOut(e.p) && !INFRA.test(String(e.p.adr || '')));
   const gro = [], fu = [], ff = [], coopOnly = [];
   const MAJ = new Set(['Selver', 'Rimi', 'Maxima', 'Grossi', 'Lidl', 'Prisma']);
   const majRows = P.rows.filter((q) => q[2] === 0 && MAJ.has(brandOf(q)));
@@ -377,8 +379,8 @@ function smallView() {
     return out; };
   const town = (p) => (p.ay && p.ay !== '-' ? p.ay : '') + '|' + (p.ov || '');
   const road = (p) => (p.tn || '') + '|' + Math.round(p.lat * 20) + '|' + Math.round(p.lon * 10);
-  return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), ainultCoop: { kandidaate: coopOnly.length, parimad: top(coopOnly, 20, town) }, toidupood: { kandidaate: gro.length, parimad: top(gro, 20, town) },
-    tankla: { kandidaate: fu.length, parimad: top(fu, 15, road) }, kiirtoit: { kandidaate: ff.length, parimad: top(ff, 15, road) } };
+  return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), ainultCoop: { kandidaate: coopOnly.length, parimad: top(coopOnly, 30, town) }, toidupood: { kandidaate: gro.length, parimad: top(gro, 30, town) },
+    tankla: { kandidaate: fu.length, parimad: top(fu, 30, road) }, kiirtoit: { kandidaate: ff.length, parimad: top(ff, 30, road) } };
 }
 const smallArg = process.argv.includes('--small');
 const groArg = process.argv.find((a) => a.startsWith('--grocery'));
