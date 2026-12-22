@@ -330,10 +330,23 @@ function smallView() {
     liiklus: p.tk, tee: p.tn, teeKaugus: p.td, elanikud: [p.pop2, p.pop5, p.pop15], lat: p.lat, lon: p.lon, taituvus: p.rect, lyhemKylg: p.short,
     liidetav: p.gN > 1 ? { ala: p.gA, uksusi: p.gN } : null });
   const cand = evald.filter((e) => vacant(e) && e.p.lat != null && keepOut(e.p));
-  const gro = [], fu = [], ff = [];
+  const gro = [], fu = [], ff = [], coopOnly = [];
+  const MAJ = new Set(['Selver', 'Rimi', 'Maxima', 'Grossi', 'Lidl', 'Prisma']);
+  const majRows = P.rows.filter((q) => q[2] === 0 && MAJ.has(brandOf(q)));
+  const coopRows = P.rows.filter((q) => brandOf(q) === 'Coop');
   for (const e of cand) {
     const p = e.p, tk = p.tk || 0;
-    if ((p.ar || 0) >= 50 && p.ala >= 2500 && p.ala <= 20000 && (p.pop2 || 0) >= 1200) {
+    if ((p.ar || 0) >= 50 && p.ala >= 2500 && p.ala <= 20000 && (p.pop5 || 0) >= 2500) {
+      // väikelinn, kus 5 km sees pole ühtegi suurt ketti peale Coopi
+      const majNear = majRows.filter((q) => Math.abs(q[0] - p.lat) < 0.05 && distM(p.lat, p.lon, q[0], q[1]) <= 5000);
+      if (!majNear.length) {
+        const [dm, qm] = nearest(majRows, p), [dc, qc] = nearest(coopRows, p);
+        const g2 = near(p.lat, p.lon, 2000, 0), ts = e.sc.find((x) => x.id === 'toidupood');
+        const sc = 0.45 * Math.min(1, p.pop5 / 8000) + 0.25 * Math.min(1, tk / 6000) + 0.15 / (1 + g2 / 3) + 0.15 * ((ts && ts.s.overall) || 0) / 100;
+        coopOnly.push({ sc, e, extra: { lahimSuurKett: [qm ? nameOf(qm) : '', +(dm / 1000).toFixed(1)], lahimCoop: [qc ? nameOf(qc) : '', +(dc / 1000).toFixed(1)], toidupoode2km: g2, hinne: ts ? [ts.s.overall, ts.s.reliability] : null } });
+      }
+    }
+    if ((p.ar || 0) >= 50 && p.ala >= 2500 && p.ala <= 20000 && (p.pop2 || 0) >= 800) {
       const [d, q] = nearest(groChain, p);
       if (d >= 3000) {
         const g2 = near(p.lat, p.lon, 2000, 0), ts = e.sc.find((x) => x.id === 'toidupood');
@@ -364,7 +377,7 @@ function smallView() {
     return out; };
   const town = (p) => (p.ay && p.ay !== '-' ? p.ay : '') + '|' + (p.ov || '');
   const road = (p) => (p.tn || '') + '|' + Math.round(p.lat * 20) + '|' + Math.round(p.lon * 10);
-  return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), toidupood: { kandidaate: gro.length, parimad: top(gro, 20, town) },
+  return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), ainultCoop: { kandidaate: coopOnly.length, parimad: top(coopOnly, 20, town) }, toidupood: { kandidaate: gro.length, parimad: top(gro, 20, town) },
     tankla: { kandidaate: fu.length, parimad: top(fu, 15, road) }, kiirtoit: { kandidaate: ff.length, parimad: top(ff, 15, road) } };
 }
 const smallArg = process.argv.includes('--small');
