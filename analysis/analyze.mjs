@@ -314,9 +314,63 @@ function groceryView(minA, maxA) {
     ketiAugud: gapTowns.map((r) => ({ ...one(r.x, true), puudu8km: r.miss.map((c) => [c.name, +(c.d / 1000).toFixed(1)]), auguSkoor: +r.g.toFixed(3) })), parimad: res.slice(0, 30).map((x, i) => one(x, i < 12)),
     maakonniti: Object.fromEntries(Object.entries(byMk).map(([k, xs]) => [k, xs.map((x) => one(x, false))])) };
 }
+// --small: arendusvõimalused väiksemates kohtades: kus elanikke või liiklust on, aga lähim toidukett, tankla või kiirtoidukett on kaugel
+function smallView() {
+  const nameOf = (q) => String(q[3] || '');
+  const brandOf = (q) => (q[4] >= 0 ? P.brands[q[4]] : '');
+  const GRO = new Set(['Coop', 'Selver', 'Rimi', 'Maxima', 'Lidl', 'Grossi', 'Meie toidukaubad', 'A1000 Market', 'Aldar Market', 'Prisma']);
+  const FUELRE = /tankla|neste|olerex|alexela|circle k|jetoil|terminal|hepa|krooning|premium 7|kütus|eesti energia|gasup|elenger/i;
+  const FF = new Set(['Hesburger', "McDonald's", 'KFC', 'Burger King', 'Pizzakiosk', 'Peetri Pizza']);
+  const groChain = P.rows.filter((q) => q[2] === 0 && GRO.has(brandOf(q)));
+  const fuel = P.rows.filter((q) => q[2] === 2 && (FUELRE.test(nameOf(q)) || FUELRE.test(brandOf(q))));
+  const ffc = P.rows.filter((q) => FF.has(brandOf(q)));
+  const nearest = (arr, p) => { let d = Infinity, best = null; for (const q of arr) { const x = distM(p.lat, p.lon, q[0], q[1]); if (x < d) { d = x; best = q; } } return [d, best]; };
+  const label = (p) => (p.ay && p.ay !== '-' ? p.ay + ', ' : '') + (p.ov || '');
+  const base = (p) => ({ tunnus: p.t, aadress: p.adr, koht: label(p), maakond: p.mk, pindala: p.ala, ari: p.ar, tootmis: p.tt, omand: p.om,
+    liiklus: p.tk, tee: p.tn, teeKaugus: p.td, elanikud: [p.pop2, p.pop5, p.pop15], lat: p.lat, lon: p.lon, taituvus: p.rect, lyhemKylg: p.short,
+    liidetav: p.gN > 1 ? { ala: p.gA, uksusi: p.gN } : null });
+  const cand = evald.filter((e) => vacant(e) && e.p.lat != null && keepOut(e.p));
+  const gro = [], fu = [], ff = [];
+  for (const e of cand) {
+    const p = e.p, tk = p.tk || 0;
+    if ((p.ar || 0) >= 50 && p.ala >= 2500 && p.ala <= 20000 && (p.pop2 || 0) >= 1200) {
+      const [d, q] = nearest(groChain, p);
+      if (d >= 3000) {
+        const g2 = near(p.lat, p.lon, 2000, 0), ts = e.sc.find((x) => x.id === 'toidupood');
+        const sc = 0.45 * Math.min(1, p.pop2 / 4000) + 0.25 * Math.min(1, (d - 3000) / 7000) + 0.15 / (1 + g2 / 2) + 0.15 * Math.min(1, tk / 5000);
+        gro.push({ sc, e, extra: { lahimToidukett: [q ? nameOf(q) : '', +(d / 1000).toFixed(1)], toidupoode2km: g2, hinne: ts ? [ts.s.overall, ts.s.reliability] : null } });
+      }
+    }
+    if (tk >= 3000 && (p.td || 0) <= 100 && p.ala >= 2000 && (p.ar || 0) + (p.tt || 0) >= 50) {
+      const [d, q] = nearest(fuel, p);
+      if (d >= 8000) {
+        const ts = e.sc.find((x) => x.id === 'tankla');
+        const sc = 0.5 * Math.min(1, tk / 10000) + 0.35 * Math.min(1, (d - 8000) / 17000) + 0.15 * Math.min(1, (p.pop5 || 0) / 5000);
+        fu.push({ sc, e, extra: { lahimTankla: [q ? nameOf(q) : '', +(d / 1000).toFixed(1)], hinne: ts ? [ts.s.overall, ts.s.reliability] : null } });
+      }
+    }
+    if (tk >= 5000 && (p.td || 0) <= 150 && p.ala >= 1500 && (p.ar || 0) >= 50) {
+      const [d, q] = nearest(ffc, p);
+      if (d >= 12000) {
+        const ts = e.sc.find((x) => x.id === 'kiirtoit');
+        const sc = 0.5 * Math.min(1, tk / 12000) + 0.3 * Math.min(1, (d - 12000) / 30000) + 0.2 * Math.min(1, (p.pop5 || 0) / 8000);
+        ff.push({ sc, e, extra: { lahimKiirtoit: [q ? nameOf(q) : '', +(d / 1000).toFixed(1)], hinne: ts ? [ts.s.overall, ts.s.reliability] : null } });
+      }
+    }
+  }
+  const top = (arr, n, key) => { const seen = new Set(), out = []; arr.sort((a, b) => b.sc - a.sc);
+    for (const x of arr) { const k = key(x.e.p); if (seen.has(k)) continue; seen.add(k); out.push({ ...base(x.e.p), ...x.extra, skoor: +x.sc.toFixed(3),
+      parimTyyp: [x.e.best.name, x.e.best.s.overall], ankurrentnikud: anchors(x.e.p, 4).map((a) => [a.brand, a.score, a.nearestKm]) }); if (out.length >= n) break; }
+    return out; };
+  const town = (p) => (p.ay && p.ay !== '-' ? p.ay : '') + '|' + (p.ov || '');
+  const road = (p) => (p.tn || '') + '|' + Math.round(p.lat * 20) + '|' + Math.round(p.lon * 10);
+  return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), toidupood: { kandidaate: gro.length, parimad: top(gro, 20, town) },
+    tankla: { kandidaate: fu.length, parimad: top(fu, 15, road) }, kiirtoit: { kandidaate: ff.length, parimad: top(ff, 15, road) } };
+}
+const smallArg = process.argv.includes('--small');
 const groArg = process.argv.find((a) => a.startsWith('--grocery'));
 const areaArg = process.argv.find((a) => a.startsWith('--area='));
-const exportObj = groArg ? groceryView(...((groArg.split('=')[1] || '5000-20000').split('-').map(Number))) : areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
+const exportObj = smallArg ? smallView() : groArg ? groceryView(...((groArg.split('=')[1] || '5000-20000').split('-').map(Number))) : areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
   ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
       rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
   : result;
