@@ -252,8 +252,57 @@ function areaView(name) {
     ketidPuuduvad: brands.filter((b) => b.eestis >= 5 && b.lahimKm > 3).sort((a, b) => b.eestis - a.eestis).slice(0, 60),
     parimad: top, tyypideKaupa: perT, suuredAlad: big };
 }
+// --grocery=min-max: krundid toidupoele ja lisakasutusele (vaikimisi 5000–20000 m²): toidupoe sobivus, varustatus (elanikke poe kohta),
+// puuduvad toidukaubandusketid, liiklus ja mis mahub toidupoe kõrvale.
+function groceryView(minA, maxA) {
+  const SECOND = ['kiirtoit', 'tankla', 'arihoone', 'sport', 'auto', 'rent', 'tehno'];
+  const groBrands = [];
+  byBrand.forEach((pts, id) => {
+    const cats = {}; pts.forEach((r) => { cats[r[2]] = (cats[r[2]] || 0) + 1; });
+    const cat = +Object.keys(cats).sort((a, b) => cats[b] - cats[a])[0];
+    if (cat !== 0 || pts.length < 5) return;
+    const an = AN.find((x) => x.name === P.brands[id]);
+    groBrands.push({ name: P.brands[id], pts, n: pts.length, spacing: an ? an.spacing : null });
+  });
+  const res = [];
+  for (const e of evald) {
+    const p = e.p;
+    if (!vacant(e) || !(p.ala >= minA && p.ala <= maxA) || (p.ar || 0) < 50 || p.lat == null) continue;
+    const g = e.sc.find((x) => x.id === 'toidupood'); if (!g || g.s.overall == null) continue;
+    if (!((p.pop5 || 0) >= 6000 || (p.tk || 0) >= 8000)) continue; // liiga väike teeninduspiirkond
+    const room = p.ala - 4500; // toidupood: hoone u 1 500–2 000 m² + parkla ≈ 4 500 m² krundist
+    const sec = e.sc.filter((x) => SECOND.includes(x.id) && x.s.reliability >= 50 && TYPES[x.id].area[0] <= Math.max(room, 0)).sort((a, b) => b.s.overall - a.s.overall);
+    const chains = groBrands.map((b) => { let d = Infinity; for (const q of b.pts) { const x = distM(p.lat, p.lon, q[0], q[1]); if (x < d) d = x; }
+      return { name: b.name, n: b.n, d, sp: b.spacing, gap: b.spacing ? Math.max(0, Math.min(1, (d / b.spacing - 0.6) / 1.4)) : (d >= 5000 ? 1 : 0) }; });
+    const strength = (c) => Math.min(1, Math.log(1 + c.n) / Math.log(81));
+    const missing = chains.filter((c) => c.gap > 0 && c.n >= 10).sort((a, b) => b.gap * strength(b) - a.gap * strength(a));
+    const g1 = near(p.lat, p.lon, 1500, 0), g2 = near(p.lat, p.lon, 2000, 0), g3 = near(p.lat, p.lon, 3000, 0);
+    const perStore = (p.pop2 || 0) / (g2 + 1), under = Math.min(1, perStore / 3000);
+    const gapS = missing.length ? missing[0].gap * strength(missing[0]) : 0;
+    const secS = sec.length ? sec[0].s.overall / 100 : 0;
+    const road = p.tk == null ? 0 : Math.min(1, p.tk / 10000) * Math.max(0, 1 - (p.td || 0) / 750);
+    const comp = 0.35 * (g.s.overall / 100) * (0.7 + 0.3 * g.s.reliability / 100) + 0.25 * under + 0.15 * gapS + 0.15 * road + 0.10 * secS;
+    res.push({ e, p, g, sec, chains, missing, g1, g2, g3, perStore, comp });
+  }
+  res.sort((a, b) => b.comp - a.comp);
+  const one = (x, deep) => { const p = x.p, c = x.g.s.components; return {
+    tunnus: p.t, aadress: p.adr, asula: p.ay, vald: p.ov, maakond: p.mk, pindala: p.ala, ari: p.ar, tootmis: p.tt, muud: p.muud, omand: p.om,
+    maksustamishind: p.tax, liiklus: p.tk, tee: p.tn, teeKaugus: p.td, taituvus: p.rect, lyhemKylg: p.short, liidetav: p.gN > 1 ? { ala: p.gA, uksusi: p.gN } : null,
+    lat: p.lat, lon: p.lon, elanikud: [p.pop2, p.pop5, p.pop15], koond: +x.comp.toFixed(3),
+    toidupood: { hinne: x.g.s.overall, usaldus: x.g.s.reliability, asukoht: x.g.s.loc, arendus: x.g.s.dev,
+      osad: Object.fromEntries(['size', 'shape', 'traffic', 'access', 'population', 'competition', 'activity'].map((k) => [k, c[k] == null ? null : +c[k].toFixed(2)])) },
+    toidupoode: { m1500: x.g1, km2: x.g2, km3: x.g3, elanikkePoeKohta2km: Math.round(x.perStore) },
+    lisakasutus: x.sec.slice(0, 4).map((y) => [y.name, y.s.overall, y.s.reliability]),
+    ketidLahedal: x.chains.filter((c) => c.d <= 3000).sort((a, b) => a.d - b.d).map((c) => [c.name, +(c.d / 1000).toFixed(1)]),
+    puuduvadKetid: x.missing.slice(0, 6).map((c) => [c.name, +(c.d / 1000).toFixed(1), c.sp ? +(c.sp / 1000).toFixed(1) : null, c.n]),
+    ...(deep ? { ankurrentnikud: anchors(p, 6), umbrus: surround(p) } : {}) }; };
+  const byMk = {}; res.forEach((x) => { const k = x.p.mk || '—'; (byMk[k] = byMk[k] || []).length < 3 && byMk[k].push(x); });
+  return { vahemik: [minA, maxA], kandidaate: res.length, parimad: res.slice(0, 30).map((x, i) => one(x, i < 12)),
+    maakonniti: Object.fromEntries(Object.entries(byMk).map(([k, xs]) => [k, xs.map((x) => one(x, false))])) };
+}
+const groArg = process.argv.find((a) => a.startsWith('--grocery'));
 const areaArg = process.argv.find((a) => a.startsWith('--area='));
-const exportObj = areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
+const exportObj = groArg ? groceryView(...((groArg.split('=')[1] || '5000-20000').split('-').map(Number))) : areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
   ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
       rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
   : result;
