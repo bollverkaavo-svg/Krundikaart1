@@ -73,6 +73,7 @@ class ChainTest(unittest.TestCase):
             ["Pepco", "Pepco", "fashion_and_apparel_store", 0.95, None, 59.352, 27.419],
             ["Pepco", "Pepco", "fashion_and_apparel_store", 0.95, None, 59.353, 27.421],  # sama pood
             ["Kohvik", None, "restaurant", 0.95, None, 58.0, 25.0],                     # pole kett
+            ["Lidl", None, None, 0.95, None, 57.9, 26.9],                                # liik teadmata
         ]
         p = run(osm, ov)
         b = brands_of(p)

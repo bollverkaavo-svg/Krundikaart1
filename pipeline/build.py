@@ -384,7 +384,8 @@ def fetch_pois(raw=None, ov_rows=None):
                 osm_g.setdefault(it[4], chains.Grid()).add(it[0], it[1], it)
         add_g = {}
         for name, brand, c, conf, status, lat, lon in ov_rows:
-            if status in ("permanently_closed", "temporarily_closed") or (conf or 0) < 0.75 or chains.OV_SKIP.search(name or ""):
+            if (not c or status in ("permanently_closed", "temporarily_closed") or (conf or 0) < 0.75
+                    or chains.OV_SKIP.search(name or "")):
                 continue
             ch = chains.chain_for([name, brand], ov_cat=c)
             if not ch:

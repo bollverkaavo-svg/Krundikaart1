@@ -94,11 +94,11 @@ _RX = [(n, g, c, re.compile(p, re.I)) for n, g, c, p in CHAINS]
 CHAIN_NAMES = [c[0] for c in CHAINS]
 # Overture: kontorid, laod, pakiautomaadid jms ei ole müügikohad
 OV_SKIP = re.compile(r"pakiautomaa|parcel|smartpost|logisti|keskladu|\bladu\b|kontor|office|peakontor|hostel|arena|staadion|stadium|"
-                     r"jalgpall|football|\bklubi\b|\bclub\b|e-?pood|veebipood|online|\b(as|oü|grupp|group)\s*$|eesti\s+(as|oü)\b|"
+                     r"jalgpall|football|\bklubi\b|\bclub\b|e-?pood|\be-?apteek|veebipood|online|\b(as|oü|grupp|group)\s*$|eesti\s+(as|oü)\b|"
                      r"\beesti\s*$|\bee\s*$|peremarketid|\batm\b|pangaautomaat|\bit\s*$|pakkimis|tootmine|tehas|factory|warehouse", re.I)
 RADIUS = {"fuel": 150, "fuelonly": 150, "groc": 80}  # OSM: sama keti kirjed lähemal kui see on sama koht
 # Overture: koordinaadid on sageli aadressi järgi ja võivad olla sadu meetreid nihkes, seega suurem raadius
-OV_RADIUS = {"groc": 300, "alco": 300, "fuel": 300, "fuelonly": 300, "auto": 300, "pharm": 200, "optic": 300, "fast": 250,
+OV_RADIUS = {"groc": 300, "alco": 300, "fuel": 300, "fuelonly": 300, "auto": 300, "pharm": 400, "optic": 300, "fast": 350,
              "bank": 300, "gym": 300, "diy": 500, "cloth": 500, "elec": 500, "sport": 500, "book": 500, "beauty": 500, "pet": 500}
 
 
