@@ -160,7 +160,25 @@ const result = {
 };
 // --pois: tegevuskohtade hetkeseis Minu projektid lehele (avalikud andmed: OpenStreetMap, Overture Maps, kettide kodulehed)
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
-const exportObj = process.argv.includes('--pois')
+// --linkstats: lühilingi kodeerimiseks vajalikud sõnastikud ja pikkuste jaotus (ainult koondandmed)
+function linkStats() {
+  const q = (a, f) => { const v = a.map(f).sort((x, y) => x - y); const at = (k) => v[Math.min(v.length - 1, Math.floor(k * v.length))]; return { p50: at(0.5), p90: at(0.9), p99: at(0.99), max: v[v.length - 1] }; };
+  const chars = {}; const addC = (s) => { for (const ch of String(s || '')) if (!/[a-z0-9 õäöüšž,./-]/.test(ch.toLowerCase())) chars[ch] = (chars[ch] || 0) + 1; };
+  rows.forEach((p) => { addC(p.adr); addC(p.ay); addC(p.tn); addC(p.muud); });
+  const mu = {}; rows.forEach((p) => String(p.muud || '').split(', ').filter(Boolean).forEach((x) => { const k = x.replace(/ \d+%$/, ''); mu[k] = (mu[k] || 0) + 1; }));
+  const cnt = (f) => { const m = {}; rows.forEach((p) => { const k = f(p); m[k] = (m[k] || 0) + 1; }); return m; };
+  return { n: rows.length, tunnusMuu: rows.filter((p) => !/^\d{5}:\d{3}:\d{4}$/.test(p.t)).map((p) => p.t).slice(0, 20),
+    tunnusMuuN: rows.filter((p) => !/^\d{5}:\d{3}:\d{4}$/.test(p.t)).length,
+    mk: d.mk, ov: d.ov, om: d.om, omN: cnt((p) => p.om), ayN: (d.ay || []).length, tee: (d.tee || []).length,
+    adr: q(rows, (p) => (p.adr || '').length), ay: q(rows, (p) => (p.ay || '').length), tn: q(rows, (p) => (p.tn || '').length), muud: q(rows, (p) => (p.muud || '').length),
+    caps: q(rows, (p) => ((p.adr || '') + (p.ay || '')).replace(/[^A-ZÕÄÖÜŠŽ]/g, '').length),
+    chars, muudNimed: mu, ala: q(rows, (p) => p.ala || 0), tax: q(rows, (p) => p.tax || 0), tk: q(rows.filter((p) => p.tk != null), (p) => p.tk),
+    lat: [Math.min(...rows.map((p) => p.lat).filter((x) => x != null)), Math.max(...rows.map((p) => p.lat).filter((x) => x != null))],
+    lon: [Math.min(...rows.map((p) => p.lon).filter((x) => x != null)), Math.max(...rows.map((p) => p.lon).filter((x) => x != null))],
+    bN: q(rows.filter((p) => p.bN != null), (p) => p.bN), bP: q(rows.filter((p) => p.bP != null), (p) => p.bP), gN: q(rows, (p) => p.gN || 1),
+    adrSample: rows.filter((_, i) => i % 5000 === 0).map((p) => [p.adr, p.ay, p.ov, p.mk, p.tn, p.muud]) };
+}
+const exportObj = process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
   ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
       rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
   : result;
