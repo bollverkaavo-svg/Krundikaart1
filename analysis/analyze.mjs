@@ -384,8 +384,83 @@ function smallView() {
 }
 const smallArg = process.argv.includes('--small');
 const groArg = process.argv.find((a) => a.startsWith('--grocery'));
+// --towns: väikelinnad (asustusüksus „… linn“). Iga linna kohta: millised ketid puuduvad, kuigi sama suurtes linnades on need
+// enamasti olemas (vähemalt 40% sarnase rahvaarvuga linnadest, lähim asukoht ≥ 8 km), ja millised vabad krundid linnas või selle
+// servas neile sobivad. Mastide, alajaamade jms ning automaattanklate krundid jäetakse välja.
+function townView() {
+  const INFRA = /mast|alajaam|puurkaev|puhasti|pumbajaam|silo|katlamaja|tugijaam|veehaare|reservuaar|tankla|kalmistu|prügila|jäätmejaam|karjäär/i;
+  const FUELRE = /tankla|neste|olerex|alexela|circle k|jetoil|terminal|hepa|krooning|premium 7|kütus|gasup/i;
+  const W = { Lidl: 1, Maxima: 0.9, Rimi: 0.9, Selver: 0.9, Grossi: 0.8, Coop: 0.6, 'Aldar Market': 0.3, 'A1000 Market': 0.3,
+    Pepco: 0.6, Sinsay: 0.5, JYSK: 0.7, Koduekstra: 0.5, Takko: 0.3, Euronics: 0.4, Apollo: 0.3, PetCity: 0.4, Sportland: 0.4, 'H&M': 0.3, Lindex: 0.3,
+    Hesburger: 0.8, "McDonald's": 0.9, KFC: 0.7, 'Burger King': 0.6, 'Peetri Pizza': 0.4, Pizzakiosk: 0.4, MySushi: 0.3,
+    'Circle K': 0.5, Neste: 0.5, Olerex: 0.4, Alexela: 0.4, Bauhof: 0.8, 'K-Rauta': 0.8, Espak: 0.6, 'Ehituse ABC': 0.5, Decora: 0.5, 'Coop Ehituskeskus': 0.5,
+    MyFitness: 0.6, '24-7 Fitness': 0.6, 'Gym!': 0.5, Padelikeskused: 0.6, Apotheka: 0.3, Benu: 0.3, 'Jazz Pesulad': 0.4 };
+  const CAT_TYPE = { 0: 'toidupood', 1: 'ehitus', 2: 'tankla', 3: 'kiirtoit', 4: 'arihoone', 5: 'sport', 7: 'arihoone' };
+  const med = (a) => { const v = a.slice().sort((x, y) => x - y); return v[v.length >> 1]; };
+  const fuelPts = P.rows.filter((q) => q[2] === 2 && (FUELRE.test(String(q[3] || '')) || (q[4] >= 0 && FUELRE.test(P.brands[q[4]]))));
+  const byTown = new Map();
+  for (const p of rows) { if (p.lat == null || !/ linn$/.test(String(p.ay || ''))) continue; (byTown.get(p.ay) || byTown.set(p.ay, []).get(p.ay)).push(p); }
+  const towns = [];
+  byTown.forEach((ps, name) => {
+    if (ps.length < 30) return;
+    const lat = med(ps.map((p) => p.lat)), lon = med(ps.map((p) => p.lon));
+    if (!OUTSIDE.every(([la, lo, r]) => distM(lat, lon, la, lo) > r)) return;
+    let cp = null, cd = Infinity; for (const p of ps) { if (p.pop5 == null) continue; const dd = distM(lat, lon, p.lat, p.lon); if (dd < cd) { cd = dd; cp = p; } }
+    if (!cp) return;
+    towns.push({ name, ov: ps[0].ov, mk: ps[0].mk, lat, lon, pop: [cp.pop2, cp.pop5, cp.pop15], n: ps.length });
+  });
+  const chains = [];
+  byBrand.forEach((pts, id) => {
+    const nm = P.brands[id]; if (!(nm in W) || pts.length < 5) return;
+    const cats = {}; pts.forEach((r) => { cats[r[2]] = (cats[r[2]] || 0) + 1; });
+    const cat = +Object.keys(cats).sort((a, b) => cats[b] - cats[a])[0];
+    chains.push({ nm, cat, n: pts.length, pts, w: W[nm], type: CAT_TYPE[cat] });
+  });
+  for (const t of towns) { t.d = {}; for (const ch of chains) { let m = Infinity; for (const q of ch.pts) { const x = distM(t.lat, t.lon, q[0], q[1]); if (x < m) m = x; } t.d[ch.nm] = m; } }
+  const info = chains.map((ch) => {
+    const have = towns.filter((t) => t.d[ch.nm] <= 3000).sort((a, b) => a.pop[1] - b.pop[1]);
+    return { ...ch, have, q20: have.length ? have[Math.floor(0.2 * (have.length - 1))].pop[1] : null, smallest: have[0] ? [have[0].name, have[0].pop[1]] : null };
+  });
+  const peersOf = (t) => { let f = 1.5, pe = []; while (f <= 3) { pe = towns.filter((u) => u !== t && u.pop[1] >= t.pop[1] / f && u.pop[1] <= t.pop[1] * f); if (pe.length >= 5) break; f += 0.5; } return pe; };
+  const res = [];
+  for (const t of towns) {
+    const pe = peersOf(t), gaps = [], present = [];
+    for (const ch of info) {
+      const dKm = t.d[ch.nm] / 1000;
+      if (dKm <= 3) { present.push(ch.nm); continue; }
+      if (dKm < 8) continue;
+      const share = pe.length ? pe.filter((u) => u.d[ch.nm] <= 3000).length / pe.length : 0;
+      if (share < 0.4 || ch.q20 == null || t.pop[1] < ch.q20) continue;
+      gaps.push({ kett: ch.nm, kategooria: P.cats[ch.cat], lahimKm: +dKm.toFixed(1), sarnasteLinnadeOsa: Math.round(share * 100), sarnasteLinnadeArv: pe.length, lavi5km: ch.q20, s: ch.w * share * Math.min(1, dKm / 15), type: ch.type });
+    }
+    gaps.sort((a, b) => b.s - a.s);
+    const groStores = info.filter((ch) => ch.cat === 0).reduce((n, ch) => n + ch.pts.filter((q) => distM(t.lat, t.lon, q[0], q[1]) <= 5000).length, 0);
+    const cands = [];
+    for (const e of evald) {
+      const p = e.p;
+      if (!vacant(e) || INFRA.test(String(p.adr || '')) || (p.ar || 0) + (p.tt || 0) < 50 || !(p.ala >= 1500 && p.ala <= 30000)) continue;
+      if (Math.abs(p.lat - t.lat) > 0.06) continue;
+      const dc = distM(t.lat, t.lon, p.lat, p.lon); if (dc > 6000 || (dc > 2500 && p.ay !== t.name)) continue;
+      if (fuelPts.some((q) => Math.abs(q[0] - p.lat) < 0.001 && distM(p.lat, p.lon, q[0], q[1]) < 45)) continue;
+      const tkE = p.tk != null && (p.td == null || p.td <= 150) ? p.tk : 0;
+      const fits = [...new Set(gaps.filter((g) => { const ty = TYPES[g.type]; if (!ty || p.ala < ty.area[0] || p.ala > ty.area[3]) return false; const x = e.sc.find((y) => y.id === g.type); return x && x.s.overall >= 60; }).map((g) => g.kett))];
+      cands.push({ e, dc, fits, sc: 0.4 * e.best.s.overall / 100 + 0.35 * Math.min(1, tkE / 8000) + 0.25 * Math.min(1, fits.length / 3) });
+    }
+    cands.sort((a, b) => b.sc - a.sc);
+    res.push({ t, gaps, present, groStores, cands, score: gaps.slice(0, 8).reduce((n, g) => n + g.s, 0) });
+  }
+  res.sort((a, b) => b.score * (b.cands.length ? 1 : 0.3) - a.score * (a.cands.length ? 1 : 0.3));
+  return { valjas: OUTSIDE.map((x) => x[3] + ' ' + x[2] / 1000 + ' km'), linnu: towns.length,
+    ketid: info.map((c) => ({ kett: c.nm, kategooria: P.cats[c.cat], eestis: c.n, linnadesOlemas: c.have.length, lavi5km: c.q20, vaikseim: c.smallest })).sort((a, b) => b.eestis - a.eestis),
+    linnad: res.map((r) => ({ linn: r.t.name, vald: r.t.ov, maakond: r.t.mk, keskus: [+r.t.lat.toFixed(5), +r.t.lon.toFixed(5)], elanikud: r.t.pop, kinnistuid: r.t.n, skoor: +r.score.toFixed(2),
+      augud: r.gaps.slice(0, 12).map(({ s, type, ...g }) => g), olemas: r.present, toidukettePoode5km: r.groStores, elanikkePoeKohta: r.groStores ? Math.round(r.t.pop[1] / r.groStores) : null,
+      krundid: r.cands.slice(0, 7).map((c) => ({ tunnus: c.e.p.t, aadress: c.e.p.adr, asula: c.e.p.ay, pindala: c.e.p.ala, ari: c.e.p.ar, tootmis: c.e.p.tt, omand: c.e.p.om,
+        liiklus: c.e.p.tk, tee: c.e.p.tn, teeKaugus: c.e.p.td, kaugusKeskusest: Math.round(c.dc), liidetav: c.e.p.gN > 1 ? { ala: c.e.p.gA, uksusi: c.e.p.gN } : null,
+        sobib: c.fits, tyybid: c.e.sc.slice(0, 3).map((x) => [x.name, x.s.overall]), lat: c.e.p.lat, lon: c.e.p.lon })) })) };
+}
 const areaArg = process.argv.find((a) => a.startsWith('--area='));
-const exportObj = smallArg ? smallView() : groArg ? groceryView(...((groArg.split('=')[1] || '5000-20000').split('-').map(Number))) : areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
+const townsArg = process.argv.includes('--towns');
+const exportObj = townsArg ? townView() : smallArg ? smallView() : groArg ? groceryView(...((groArg.split('=')[1] || '5000-20000').split('-').map(Number))) : areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
   ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
       rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
   : result;
