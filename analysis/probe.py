@@ -10,6 +10,45 @@ import build  # noqa: E402
 import chains  # noqa: E402
 import overture  # noqa: E402
 
+if sys.argv[1:2] == ["pop"]:  # Statistikaameti rahvastiku ruutkaardi (1 km) failide kuju
+    import io
+    import struct
+    import urllib.request
+    import zipfile
+    for u in sys.argv[2:] or ["https://www.stat.ee/sites/default/files/2025-10/2025_3301_0.zip",
+                              "https://www.stat.ee/sites/default/files/2025-03/2024_3301.zip"]:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "KrundikaartBot/1.0 (+https://github.com/bollverkaavo-svg/krundikaart1)"})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                b = r.read()
+                print(u, r.status, r.headers.get("Content-Type"), len(b))
+        except Exception as e:  # noqa: BLE001
+            print(u, "VIGA", e)
+            continue
+        z = zipfile.ZipFile(io.BytesIO(b))
+        for i in z.infolist():
+            print("  ", i.filename, i.file_size)
+        for i in z.infolist():
+            n = i.filename.lower()
+            if n.endswith(".csv"):
+                t = z.read(i).decode("utf-8-sig", "replace").splitlines()
+                print("CSV", i.filename, len(t), "rida")
+                print("\n".join(t[:6]))
+            elif n.endswith(".prj"):
+                print("PRJ", z.read(i)[:300])
+            elif n.endswith(".dbf"):
+                d = z.read(i)
+                nrec, hlen, rlen = struct.unpack("<IHH", d[4:12])
+                fields, p = [], 32
+                while d[p] != 0x0D:
+                    fields.append((d[p:p + 11].split(b"\0")[0].decode(), chr(d[p + 11]), d[p + 16]))
+                    p += 32
+                print("DBF", i.filename, nrec, "kirjet", fields)
+                for k in range(3):
+                    rec = d[hlen + k * rlen:hlen + (k + 1) * rlen]
+                    print("   ", rec[:200])
+    sys.exit(0)
+
 if sys.argv[1:2] == ["official"]:  # kettide lehtede kontroll: mida tavaline päring tagastab
     import re
     import official
