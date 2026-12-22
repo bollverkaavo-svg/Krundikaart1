@@ -24,6 +24,7 @@ const rows = d.rows.map((r, i) => ({
   tk: c.liiklus != null ? r[c.liiklus] : null, td: c.teeKaugus != null ? r[c.teeKaugus] : null,
   tn: c.tee != null && r[c.tee] != null ? (d.tee || [])[r[c.tee]] || '' : '',
   bN: c.hooneid != null ? r[c.hooneid] : null, bA: c.hooneala != null ? r[c.hooneala] : null, bP: c.hooneidOsaliselt != null ? r[c.hooneidOsaliselt] : null,
+  pop2: c.elanikud2 != null ? r[c.elanikud2] : null, pop5: c.elanikud5 != null ? r[c.elanikud5] : null, pop15: c.elanikud15 != null ? r[c.elanikud15] : null,
 }));
 
 // tegevuskohtade ruudustik (nagu lehel)
@@ -215,7 +216,44 @@ function linkCheck() {
   len.sort((a, b) => a - b);
   return { n: rows.length, levels: lv, len: { p50: len[len.length >> 1], p90: len[Math.floor(len.length * 0.9)], max: len[len.length - 1] }, bad, ex, MAX: KL.MAX };
 }
-const exportObj = process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
+// --area=<nimi>: ühe omavalitsuse või asula (nime algus) põhjalik vaade: kinnistud, ketid, puuduvad ketid, liiklus, elanikud
+function areaView(name) {
+  const lc = name.toLowerCase(), inA = (p) => String(p.ov || '').toLowerCase().startsWith(lc) || String(p.ay || '').toLowerCase().startsWith(lc);
+  const A = rows.filter(inA), E = evald.filter((e) => inA(e.p));
+  const town = A.filter((p) => String(p.ay || '').toLowerCase().startsWith(lc) && p.lat != null);
+  const med = (a) => { const v = a.slice().sort((x, y) => x - y); return v[v.length >> 1]; };
+  const base = town.length ? town : A.filter((p) => p.lat != null);
+  const cLat = med(base.map((p) => p.lat)), cLon = med(base.map((p) => p.lon));
+  let cp = null, cd = Infinity; for (const p of rows) { if (p.lat == null || p.pop2 == null) continue; const dd = distM(cLat, cLon, p.lat, p.lon); if (dd < cd) { cd = dd; cp = p; } }
+  const brands = [];
+  byBrand.forEach((pts, id) => {
+    let dm = Infinity, n3 = 0, n10 = 0; for (const q of pts) { const dd = distM(cLat, cLon, q[0], q[1]); if (dd < dm) dm = dd; if (dd <= 3000) n3++; if (dd <= 10000) n10++; }
+    const cats = {}; pts.forEach((r) => { cats[r[2]] = (cats[r[2]] || 0) + 1; });
+    const cat = +Object.keys(cats).sort((a, b) => cats[b] - cats[a])[0], an = AN.find((x) => x.name === P.brands[id]);
+    brands.push({ nimi: P.brands[id], kategooria: P.cats[cat], eestis: pts.length, lahimKm: +(dm / 1000).toFixed(1), kuni3km: n3, kuni10km: n10, vaheKm: an ? +(an.spacing / 1000).toFixed(1) : null });
+  });
+  const cats2 = P.cats.map((nm, ci) => ({ kategooria: nm, kuni2km: near(cLat, cLon, 2000, ci), kuni5km: near(cLat, cLon, 5000, ci) }));
+  const roads = new Map(); A.forEach((p) => { if (p.tk == null) return; const k = p.tn || '(nimeta tee)'; const r = roads.get(k); if (!r || p.tk > r) roads.set(k, p.tk); });
+  const vac = E.filter(vacant), useful = vac.filter((e) => (e.p.ar || 0) + (e.p.tt || 0) >= 50);
+  const full = (e) => ({ ...out(e), tyybid: e.sc.slice(0, 6).map((x) => ({ tyyp: x.name, hinne: x.s.overall, asukoht: x.s.loc, arendus: x.s.dev, usaldus: x.s.reliability, konkurents: x.s.components.raw.competition })),
+    elanikud: [e.p.pop2, e.p.pop5, e.p.pop15], kaugusKeskusestM: Math.round(distM(cLat, cLon, e.p.lat, e.p.lon)), ankurrentnikud: anchors(e.p, 6), umbrus: surround(e.p) });
+  const top = useful.filter((e) => e.p.ala >= 1500).sort((a, b) => b.rank - a.rank).slice(0, 18).map(full);
+  const perT = {};
+  for (const t of K.TYPES) perT[t.name] = useful.map((e) => ({ e, s: e.sc.find((x) => x.id === t.id) })).filter((x) => x.s && x.s.s.reliability >= 50)
+    .sort((a, b) => b.s.s.overall - a.s.s.overall || (b.e.p.tk || 0) - (a.e.p.tk || 0)).slice(0, 4)
+    .map((x) => ({ tunnus: x.e.p.t, aadress: x.e.p.adr, asula: x.e.p.ay, pindala: x.e.p.ala, ari: x.e.p.ar, tootmis: x.e.p.tt, liiklus: x.e.p.tk, tee: x.e.p.tn, hinne: x.s.s.overall, usaldus: x.s.s.reliability, omand: x.e.p.om }));
+  const big = useful.filter((e) => e.p.ala >= 10000).sort((a, b) => b.p.ala - a.p.ala).slice(0, 12).map((e) => ({ tunnus: e.p.t, aadress: e.p.adr, asula: e.p.ay, pindala: e.p.ala, ari: e.p.ar, tootmis: e.p.tt, liiklus: e.p.tk, tee: e.p.tn, omand: e.p.om, liidetav: e.p.gN > 1 ? { ala: e.p.gA, uksusi: e.p.gN } : null, parim: [e.best.name, e.best.s.overall, e.best.s.reliability] }));
+  const bySet = {}; A.forEach((p) => { const k = p.ay || '—'; const o = bySet[k] || (bySet[k] = { kinnistuid: 0, hooneta: 0, ariM2: 0, tootmisM2: 0 }); o.kinnistuid++; if (p.bN === 0 && p.bP === 0) o.hooneta++; o.ariM2 += Math.round((p.ala || 0) * (p.ar || 0) / 100); o.tootmisM2 += Math.round((p.ala || 0) * (p.tt || 0) / 100); });
+  const om = {}; vac.forEach((e) => { om[e.p.om || '—'] = (om[e.p.om || '—'] || 0) + 1; });
+  return { ala: name, andmestik: meta.generated || null, keskus: [cLat, cLon], keskuseElanikud: cp ? [cp.pop2, cp.pop5, cp.pop15] : null,
+    kinnistuid: A.length, hooneta: vac.length, hooneta5050: useful.length, asulad: bySet, omandHooneta: om,
+    teed: [...roads.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15), kategooriad: cats2,
+    ketidLahedal: brands.filter((b) => b.lahimKm <= 3).sort((a, b) => a.lahimKm - b.lahimKm),
+    ketidPuuduvad: brands.filter((b) => b.eestis >= 5 && b.lahimKm > 3).sort((a, b) => b.eestis - a.eestis).slice(0, 60),
+    parimad: top, tyypideKaupa: perT, suuredAlad: big };
+}
+const areaArg = process.argv.find((a) => a.startsWith('--area='));
+const exportObj = areaArg ? areaView(areaArg.slice(7).replace(/_/g, ' ')) : process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
   ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
       rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
   : result;
