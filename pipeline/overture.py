@@ -34,7 +34,7 @@ def fetch(log, prev=None):
         log("Overture: duckdb puudub, kasutan eelmist seisu")
         return prev
     rel = latest_release(con)
-    if prev and prev.get("release") == rel and prev.get("rows"):
+    if prev and prev.get("release") == rel and prev.get("rows") and prev.get("chains") == chains.VERSION:
         log("Overture: väljalase", rel, "on juba olemas")
         return prev
     src = f"read_parquet('{BUCKET}/{rel}/theme=places/type=place/*.parquet')"
@@ -54,4 +54,4 @@ def fetch(log, prev=None):
     log("Overture:", rel, "kohti", len(rows), "kettide kohti", len(keep))
     if len(keep) < 500:
         raise RuntimeError(f"Overture: liiga vähe kettide kohti ({len(keep)})")
-    return {"release": rel, "rows": keep}
+    return {"release": rel, "rows": keep, "chains": chains.VERSION}

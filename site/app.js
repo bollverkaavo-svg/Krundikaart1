@@ -594,6 +594,7 @@
     if (p.live && !S.byT.has(p.t)) {
       h += '<div class="note">' + (p.ar > 0 || p.tt > 0 ? 'Seda üksust ei olnud viimases andmestikus (võib olla uus). Andmed on loetud otse ametlikust teenusest.' : 'See üksus ei ole äri- ega tootmismaa, seetõttu pole see arendusmaade loendis. Andmed on loetud otse ametlikust teenusest.') + '</div>';
     }
+    h += aiBox(p);
     h += '<div class="box ver"><h3 style="margin-top:0">Kontrollitud andmed</h3><dl class="kv">' +
       kv('Katastritunnus', esc(p.t)) + kv('Pindala', m2(p.ala)) + kv('Sihtotstarve', esc(purposeText(p))) + kv('Omandivorm', esc(p.om || '—')) +
       kv('Kinnistu registriosa', p.kin ? '<a href="' + kinnUrl(p.t) + '" target="_blank" rel="noopener">' + esc(p.kin) + '</a>' : '—') +
@@ -1043,6 +1044,72 @@
     });
     return h + '<p class="src" style="margin-bottom:0">Soovitus arvestab keti asukohtade tühimikku, krundi sobivust keti tüüpilisele asukohale, keti suurust ja ümbruse aktiivsust (tegevuskohtade andmed). Huvi tuleb kinnitada rentnikuga.</p></div>';
   }
+  // ---------------- AI analüüs ----------------
+  // Kinnistu faktid ja kettide asukohad koondatakse küsimuseks, mis avatakse Claude'is. Saadetakse ainult avalikud andmed
+  // (maakataster, liiklus, tegevuskohad); kasutaja enda tasuvusarvutuse sisendeid ei saadeta.
+  var CAT_SHORT = ['toidupood', 'ehitus ja kodu', 'tankla või autoteenus', 'söögikoht', 'tervis', 'sport', 'teenus', 'kauplus'];
+  function chainDist(p) {
+    if (!S.pois || p.lat == null) return [];
+    var P = S.pois, by = new Map(), sp = {};
+    (anchorProfiles() || []).forEach(function (a) { sp[a.id] = a.spacing; });
+    P.rows.forEach(function (r) {
+      if (!(r[4] >= 0)) return;
+      var b = by.get(r[4]), d = distM(p.lat, p.lon, r[0], r[1]);
+      if (!b) by.set(r[4], b = { id: r[4], n: 0, d: Infinity, n10: 0, c: {} });
+      b.n++; b.c[r[2]] = (b.c[r[2]] || 0) + 1;
+      if (d < b.d) b.d = d;
+      if (d <= 10000) b.n10++;
+    });
+    var out = [];
+    by.forEach(function (b) {
+      if (b.n < 3) return;
+      var cat = +Object.keys(b.c).sort(function (x, y) { return b.c[y] - b.c[x]; })[0];
+      out.push({ name: P.brands[b.id], n: b.n, d: b.d, n10: b.n10, cat: cat, sp: sp[b.id] || null });
+    });
+    return out;
+  }
+  function kmT(m) { return (m / 1000).toLocaleString('et-EE', { maximumFractionDigits: m < 10000 ? 1 : 0 }) + ' km'; }
+  function aiPrompt(p) {
+    var L = [], place = [p.ay, p.ov, p.mk].filter(Boolean).join(', '), gen = S.meta && ts(S.meta.generated);
+    L.push('Oled Eesti ärikinnisvara arendusanalüütik. Hinda, millised ettevõtted või ketid tahaksid kõige tõenäolisemalt sellele kinnistule laieneda (rentnikuna või ise ehitades) ja miks. Toetu allolevatele andmetele; kui mõni oluline andmestik puudub, ütle seda ja ära oleta. Kontrolli võimalusel veebist kettide hiljutisi laienemisplaane Eestis. Vasta eesti keeles.');
+    L.push('', 'KINNISTU (Maa- ja Ruumiameti kataster' + (gen ? ', seis ' + gen.d : '') + ')');
+    L.push('Aadress: ' + (p.adr || '—') + '; ' + place);
+    L.push('Katastritunnus: ' + p.t + '; pindala ' + (p.ala > 0 ? NF.format(Math.round(p.ala)) + ' m²' : 'teadmata') + '; sihtotstarve: ' + purposeText(p));
+    if (p.om || p.tax != null) L.push('Omandivorm: ' + (p.om || '—') + (p.tax != null ? '; maksustamishind ' + eur(p.tax) : ''));
+    if (p.rect != null || p.short != null) L.push('Kuju: täituvus ' + pct1(p.rect) + ', lühem külg ≈ ' + n0(p.short) + ' m' + (p.gN > 1 ? '; naabritega liidetav ala ' + size(p.gA) + ' (' + p.gN + ' üksust)' : ''));
+    if (p.bN != null) L.push('Hooned: ' + (!p.bN && !p.bP ? 'hooneta (ETAK)' : p.bN + ' hoonet, hoonealune ≈ ' + m2(p.bA)));
+    L.push('Liiklus: ' + (p.tk != null ? NF.format(p.tk) + ' sõidukit ööpäevas (' + (p.tn || 'tee') + (p.td ? ', ' + n0(p.td) + ' m kaugusel' : ', krundi piiril') + ')' : 'loendusandmed puuduvad 500 m piires'));
+    var D = chainDist(p);
+    if (S.pois && p.lat != null) {
+      var near = [], cats = {};
+      eachNear(S.poiGrid, p.lat, p.lon, 1000, function (r) { var d = distM(p.lat, p.lon, r[0], r[1]); if (d <= 1000) { near.push([d, r]); cats[r[2]] = (cats[r[2]] || 0) + 1; } });
+      near.sort(function (a, b) { return a[0] - b[0]; });
+      L.push('Tegevuskohti 1 km raadiuses: ' + near.length + (near.length ? ' (' + Object.keys(cats).map(function (c) { return S.pois.cats[c] + ' ' + cats[c]; }).join(', ') + ')' : ''));
+      if (near.length) L.push('Lähimad: ' + near.slice(0, 8).map(function (x) { return x[1][3] + ' ' + n0(x[0]) + ' m'; }).join('; '));
+      var gap = D.filter(function (c) { return c.sp ? c.d >= 0.6 * c.sp : c.d >= 5000; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 28);
+      L.push('', 'KETID, MILLE LÄHIM ASUKOHT ON KAUGEL (võimalik tühimik)');
+      gap.forEach(function (c) { L.push('- ' + c.name + ' (' + CAT_SHORT[c.cat] + '): lähim ' + kmT(c.d) + ', 10 km sees ' + c.n10 + ', Eestis ' + c.n + (c.sp ? ', ketil tavaliselt ' + kmT(c.sp) + ' vahega' : '')); });
+      var close = D.filter(function (c) { return c.d <= 2000; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 20);
+      L.push('', 'KETID JUBA LÄHEDAL (kuni 2 km): ' + (close.length ? close.map(function (c) { return c.name + ' ' + kmT(c.d); }).join('; ') : 'puuduvad'));
+      var an = anchors(p, 6);
+      if (an.length) {
+        L.push('', 'KRUNDIKAARDI EELVALIK (keti tühimik, krundi sobivus keti tüüpilisele asukohale, keti suurus, ümbruse aktiivsus; 0–100)');
+        an.forEach(function (a, i) { L.push((i + 1) + '. ' + a.b.name + ' – ' + Math.round(a.s * 100) + (a.d === Infinity ? '' : ' (lähim ' + kmT(a.d) + ')')); });
+      }
+    } else L.push('Ettevõtete asukohtade andmed ei olnud laaditud.');
+    L.push('', 'VASTA NII:', '1. 5–8 kõige tõenäolisemat ettevõtet järjekorras: miks just siia (tühimik, liiklus, krundi suurus ja kuju, naabrus), sobiv formaat (hoone suurus, parkimine), kui kindel hinnang on.',
+      '2. Millised ettevõtted siia ilmselt ei sobi ja miks.', '3. Mida kontrollida enne läbirääkimisi (detailplaneering, juurdepääs, tehnovõrgud, kitsendused).', '4. Lühike järeldus: parim kasutus sellele kinnistule.');
+    return L.join('\n');
+  }
+  function aiBox(p) {
+    var q = aiPrompt(p);
+    S.aiQ = q;
+    return '<div class="box aibox"><h3 style="margin-top:0">AI analüüs: kes siia laieneks?</h3>' +
+      '<p class="src" style="margin-top:0">Paneb kinnistu andmed ja kettide asukohad kokku ning avab need Claude\'is. Claude hindab, millised ettevõtted siia kõige tõenäolisemalt laieneda tahaksid, ja kontrollib kettide värskeid plaane.</p>' +
+      '<a class="aibtn" id="aiGo" href="https://claude.ai/new?q=' + esc(encodeURIComponent(q)) + '" target="_blank" rel="noopener">Tee AI analüüs</a>' +
+      (S.pois ? '' : '<p class="src">' + (S.poisErr ? 'Ettevõtete andmeid ei õnnestunud laadida, analüüs tugineb ainult kinnistu andmetele.' : 'Laadin ettevõtete andmeid, hetke pärast on analüüs täpsem.') + '</p>') +
+      '<details class="aiq"><summary>Mida Claude\'ile saadetakse</summary><pre>' + esc(q) + '</pre><button type="button" class="lnk" id="aiCopy">Kopeeri tekst</button></details></div>';
+  }
   function renderLegend() {
     if (!legend) return;
     var h = '<span><i style="background:' + COLOR.ari + '"></i>Ärimaa</span><span><i style="background:' + COLOR.toot + '"></i>Tootmismaa</span><span><i style="background:' + COLOR.both + '"></i>Mõlemad</span>';
@@ -1310,6 +1377,12 @@
       if (t.id === 'dBack') { closeDetail(); return; }
       if (t.id === 'dCopy') { writeHash(); copy(location.href); return; }
       if (t.id === 'dCopyT' && S.sel) { copy(S.sel.t); return; }
+      if (t.id === 'aiCopy' && S.aiQ) { copy(S.aiQ); return; }
+      if (t.id === 'aiGo' && S.aiQ) {
+        try { navigator.clipboard.writeText(S.aiQ).catch(function () {}); } catch (e2) { /* lõikelaud pole lubatud */ }
+        toast('Avan Claude\'i. Kui küsimust seal ei ole, kleebi see: tekst on lõikelaual.');
+        return;
+      }
       if (t.dataset.type) { S.f.type = t.dataset.type; S.f.sort = 'score'; syncControls(); refresh(); loadPois(); showDetail(S.sel); return; }
       if (t.dataset.sel != null) { e.preventDefault(); select(S.rows[+t.dataset.sel], { fly: true }); }
     });

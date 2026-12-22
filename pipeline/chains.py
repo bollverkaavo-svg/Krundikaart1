@@ -47,9 +47,10 @@ OV = {
     "cloth": {"fashion_and_apparel_store", "clothing_store", "discount_store", "department_store"},
     "elec": {"electronics_store", "appliance_store", "mobile_phone_store", "telecommunications_service"},
     "sport": {"sporting_goods_store", "sports_store"},
-    "gym": {"gym", "fitness_center", "fitness_centre", "fitness_studio"},
-    "padel": {"padel_court", "tennis_court", "racquetball_court", "sports_club_and_league", "sports_and_recreation_venue",
-              "sports_and_fitness_instruction", "recreation_center", "sports_centre", "gym", "fitness_center", "stadium_arena"},
+    "gym": {"gym", "fitness_center", "fitness_centre", "fitness_studio", "sport_or_fitness_facility"},
+    "padel": {"padel_court", "tennis_court", "sport_court", "sport_league", "sport_or_fitness_facility", "sport_or_recreation_club",
+              "sports_and_recreation", "sports_club_and_league", "sports_and_recreation_venue", "recreation_center",
+              "stadium_arena", "gym", "fitness_center", "golf_course"},
     "bank": {"bank_or_credit_union", "bank"},
     "alco": {"liquor_store", "beer_wine_and_spirits_store", "food_and_beverage_store"},
     "book": {"bookstore", "books_music_and_video_store", "movie_theater", "cinema"},
@@ -101,6 +102,8 @@ CHAIN_NAMES = [c[0] for c in CHAINS]
 OV_SKIP = re.compile(r"pakiautomaa|parcel|smartpost|logisti|keskladu|\bladu\b|kontor|office|peakontor|hostel|arena|staadion|stadium|"
                      r"jalgpall|football|\bklubi\b|\bclub\b|e-?pood|\be-?apteek|veebipood|online|\b(as|oü|grupp|group)\s*$|eesti\s+(as|oü)\b|"
                      r"\beesti\s*$|\bee\s*$|peremarketid|\batm\b|pangaautomaat|\bit\s*$|pakkimis|tootmine|tehas|factory|warehouse", re.I)
+OV_MIN_CONF = {"padel": 0.5}  # muudel 0.75
+OV_PADEL_SKIP = re.compile(r"\bliit\b|pood\b|shop\b|store\b|padellino|\boü\s*$", re.I)
 RADIUS = {"fuel": 150, "fuelonly": 150, "groc": 80, "padel": 150}  # OSM: sama keti kirjed lähemal kui see on sama koht
 # Overture: koordinaadid on sageli aadressi järgi ja võivad olla sadu meetreid nihkes, seega suurem raadius
 OV_RADIUS = {"groc": 300, "alco": 300, "fuel": 300, "fuelonly": 300, "auto": 300, "pharm": 400, "optic": 300, "fast": 350,
@@ -152,3 +155,7 @@ KIND_RANK = {"fuel": 0, "supermarket": 0, "pharmacy": 0, "fast_food": 0, "doityo
 
 def norm_brand(b):
     return re.sub(r"\s+", " ", (b or "").strip())
+
+
+# Kettide määratluste versioon: kui ketid või mustrid muutuvad, loetakse Overture uuesti ka sama väljalaske korral.
+VERSION = __import__("hashlib").sha1(repr(CHAINS).encode()).hexdigest()[:10]

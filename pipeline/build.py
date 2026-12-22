@@ -399,13 +399,17 @@ def fetch_pois(raw=None, ov_rows=None):
                 osm_g.setdefault(it[4], chains.Grid()).add(it[0], it[1], it)
         add_g = {}
         for name, brand, c, conf, status, lat, lon in ov_rows:
-            if (not c or status in ("permanently_closed", "temporarily_closed") or (conf or 0) < 0.75
-                    or chains.OV_SKIP.search(name or "")):
+            if status in ("permanently_closed", "temporarily_closed") or chains.OV_SKIP.search(name or ""):
                 continue
-            ch = chains.chain_for([name, brand], ov_cat=c)
+            ch = chains.chain_for([name, brand], ov_cat=c) if c else None
+            if not ch and "padel" in (name or "").lower() and not chains.OV_PADEL_SKIP.search(name) and \
+                    (not c or c in chains.OV["padel"]):
+                ch = ("Padelikeskused", "padel", 5)  # padelikeskuse nimi on piisavalt täpne ka liigita kirjel
             if not ch:
                 continue
             bn, grp, cat = ch
+            if (conf or 0) < chains.OV_MIN_CONF.get(grp, 0.75):
+                continue
             rad = chains.OV_RADIUS.get(grp, 300)
             if osm_g.get(bn) and osm_g[bn].near(lat, lon, rad) is not None:
                 continue
