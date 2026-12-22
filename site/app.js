@@ -632,7 +632,7 @@
     };
     var popt = function (o) {
       var k = opts.push({ kind: 'place', o: o }) - 1;
-      return '<button type="button" class="sg pl" role="option" id="sg' + k + '" data-k="' + k + '" aria-selected="false">' + PIN + '<span><b>' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></span><em>' + NF.format(o.n) + ' kinnistut</em></button>';
+      return '<button type="button" class="sg pl" role="option" id="sg' + k + '" data-k="' + k + '" aria-selected="false">' + PIN + '<span><b>' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></span><em>' + NF.format(o.n) + (o.n === 1 ? ' kinnistu' : ' kinnistut') + '</em></button>';
     };
     if (pl === 'start' || (!loc && !pl)) {
       h += '<div class="sgh">Otsi aadressi, katastritunnust, asulat, valda või maakonda</div>';
@@ -764,7 +764,7 @@
       '<div class="chips"><button type="button" class="chip m tun" id="dCopyT" title="Kopeeri katastritunnus">' + esc(p.t) + ' ⧉</button>' + purposeChips(p) + '</div>';
     h += '<div class="tiles"><div class="tile"><small>Pindala</small><b>' + m2(p.ala) + '</b></div><div class="tile"><small>Sõidukit ööpäevas</small><b>' + (p.tk != null ? NF.format(p.tk) : '—') + '</b></div>' +
       (p.pop2 != null ? '<div class="tile"><small>Elanikke 2 km raadiuses</small><b>u ' + NF.format(p.pop2) + '</b></div>' : '') + '</div>';
-    h += projBox(p);
+    h += projBox(p) + nearestBox(p);
     if (p.live && !S.byT.has(p.t)) {
       h += '<div class="note">' + (p.ar > 0 || p.tt > 0 ? 'Seda üksust ei olnud viimases andmestikus (võib olla uus). Andmed on loetud otse ametlikust teenusest.' : 'See üksus ei ole äri- ega tootmismaa, seetõttu pole see arendusmaade loendis. Andmed on loetud otse ametlikust teenusest.') + '</div>';
     }
@@ -1448,6 +1448,17 @@
       (S.pois ? '' : '<p class="src">' + (S.poisErr ? 'Ettevõtete andmeid ei õnnestunud laadida, analüüs tugineb ainult kinnistu andmetele.' : 'Laadin ettevõtete andmeid, hetke pärast on analüüs täpsem.') + '</p>') +
       '<details class="aiq"><summary>Milliseid andmeid analüüs kasutab</summary><pre>' + esc(q) + '</pre><button type="button" class="lnk" id="aiCopy">Kopeeri tekst</button></details></div>';
   }
+  function nearestBox(p) {
+    if (p.lat == null || !S.grid) return '';
+    var out = [];
+    eachNear(S.grid, p.lat, p.lon, 2000, function (q) { if (q === p || q.t === p.t) return; var d = distM(p.lat, p.lon, q.lat, q.lon); if (d <= 2000) out.push([d, q]); });
+    if (!out.length) return '';
+    out.sort(function (a, b) { return a[0] - b[0]; });
+    return '<div class="box near"><h3 style="margin-top:0">Lähimad kinnistud</h3>' + out.slice(0, 4).map(function (x) {
+      var q = x[1];
+      return '<a href="#p=' + encodeURIComponent(q.t) + '" class="nr" data-sel="' + q.i + '"><i class="dotk k-' + kindOf(q) + '"></i><b>' + esc(q.adr || q.t) + '</b><span>' + esc(m2(q.ala)) + '</span><span class="src">' + n0(x[0]) + ' m</span><span aria-hidden="true">›</span></a>';
+    }).join('') + '</div>';
+  }
   function projBox(p) {
     if (!CFG.workspaceUrl) return '<div class="acts2"><button type="button" class="btnl" id="dCopy">Kopeeri link</button></div>';
     return '<div class="acts2"><a class="pri btnl" id="pjAdd" href="' + esc(CFG.workspaceUrl) + '" target="_blank" rel="noopener">＋ Lisa projektidesse</a><button type="button" class="btnl" id="dCopy">Kopeeri link</button>' +
@@ -1865,7 +1876,7 @@
       if (tb.id === 'pjAdd') { if (!S.pjUrl) { e.preventDefault(); toast('Valmistan andmeid, proovi kohe uuesti'); return; } toWorkspace(S.pjUrl, ''); return; }
       if (tb.id === 'aiGo') { if (!S.aiUrl) { e.preventDefault(); toast('Valmistan andmeid, proovi kohe uuesti'); return; } toWorkspace(S.aiUrl, ' ja alustan analüüsi'); return; }
       if (t.dataset.type) { S.f.type = t.dataset.type; S.f.sort = 'score'; syncControls(); refresh(); loadPois(); showDetail(S.sel); return; }
-      if (t.dataset.sel != null) { e.preventDefault(); select(S.rows[+t.dataset.sel], { fly: true }); }
+      if (tb.dataset && tb.dataset.sel != null) { e.preventDefault(); select(S.rows[+tb.dataset.sel], { fly: true }); }
     });
     $('vDetail').addEventListener('input', debounce(function (e) { if (e.target.dataset.c && S.sel) calcRun(S.sel); }, 200));
     $('vRegions').addEventListener('click', function (e) {
