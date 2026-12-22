@@ -1,0 +1,46 @@
+name: Kettide nimekirjade otsing
+
+# Käivitatakse käsitsi. Uurib, kust saab kettide avalikud kauplusenimekirjad (kasutaja loal 22.12.2026):
+# All the Places (avaandmed, CC0) ja kettide kodulehed (robots.txt järgi, vähe päringuid). Tulemus on artefakt.
+on:
+  workflow_dispatch:
+    inputs:
+      chains:
+        description: 'ketid komadega (tühi = kõik)'
+        required: false
+        default: ''
+      atp:
+        description: 'All the Places kontroll (jah/ei)'
+        required: false
+        default: 'jah'
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tööriistad
+        run: |
+          pip install -q playwright "duckdb>=1.1,<2"
+          python -m playwright install --with-deps chromium > /dev/null
+      - name: All the Places
+        if: inputs.atp == 'jah'
+        continue-on-error: true
+        run: python analysis/atp_probe.py out/atp
+      - name: Kettide kodulehed
+        continue-on-error: true
+        env:
+          CHAINS: ${{ inputs.chains }}
+        run: python analysis/discover.py out/sites
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discover
+          path: out/
+          retention-days: 7
