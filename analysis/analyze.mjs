@@ -158,7 +158,13 @@ const result = {
   tugevaimadLiikluseJargi: strong.slice(0, 40).map(brief),
   vaiksemadAsulad: { kandidaate: small.length, asulaid: towns.length, parimad: towns.slice(0, 40).map(townOut) }, vaiksemadToostus: ind, umbrus: Object.fromEntries(focus.map((e) => [e.p.t, { aadress: e.p.adr, ankurrentnikud: anchors(e.p, 8), ...{ tegevuskohad: surround(e.p) } }])),
 };
-const json = Buffer.from(JSON.stringify(result));
+// --pois: tegevuskohtade hetkeseis Minu projektid lehele (avalikud andmed: OpenStreetMap, Overture Maps, kettide kodulehed)
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+const exportObj = process.argv.includes('--pois')
+  ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
+      rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
+  : result;
+const json = Buffer.from(JSON.stringify(exportObj));
 if (plain) process.stdout.write(json);
 else {
   const pub = fs.readFileSync(new URL('./claude_pub.pem', import.meta.url), 'utf8');

@@ -35,7 +35,9 @@ jobs:
         run: node pipeline/crypt.mjs decrypt-files "$SITE" build/an data/parcels.json data/pois.json data/meta.json
       - name: Analüüs
         if: inputs.task != 'probe'
-        run: node analysis/analyze.mjs build/an
+        env:
+          ARGS: ${{ inputs.args }}
+        run: node analysis/analyze.mjs build/an $ARGS
       - uses: actions/setup-python@v5
         if: inputs.task == 'probe'
         with:
