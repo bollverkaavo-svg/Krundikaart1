@@ -127,13 +127,14 @@
 
   // Sihtotstarbed „Elamumaa 40%, Transpordimaa 10%“ → [kood, protsent]; tundmatu nimi läheb tekstina.
   function putMu(w, s, max) {
-    var items = String(s || '').split(', ').filter(Boolean).slice(0, 3);
+    var all = String(s || '').split(', ').filter(Boolean), items = all.slice(0, 3), cut = all.length > 3;
     w.put(items.length, 2);
     items.forEach(function (x) {
       var m = x.match(/^(.*) (\d{1,3})%$/), name = m ? m[1] : x, pr = m ? +m[2] : null, k = PURP.indexOf(name);
-      if (k >= 0) w.put(k + 1, 4); else { w.put(0, 4); putT(w, name, max); }
+      if (k >= 0) w.put(k + 1, 4); else { w.put(0, 4); if (putT(w, name, max)) cut = true; }
       putP(w, pr, 7);
     });
+    return cut;
   }
   function getMu(r) {
     var n = r.get(2), a = [];
@@ -175,9 +176,9 @@
     putD(w, MK, p.mk, 4, 20);
     putO(w, p.ala);
     putP(w, p.ar, 7); putP(w, p.tt, 7);
-    if (L.mu) putMu(w, p.muud, L.mu); else w.put(0, 2);
+    if (L.mu) { if (putMu(w, p.muud, L.mu)) cut.mu = true; } else w.put(0, 2);
     if (p.muud && !L.mu) cut.mu = true;
-    putD(w, OM, p.om, 3, 24);
+    putD(w, OM, p.om, 3, 40);
     putO(w, p.tax);
     putP(w, p.rect != null ? p.rect * 1000 : null, 10); putO(w, p.short);
     putO(w, p.gN); if (p.gN > 1) putO(w, p.gA);

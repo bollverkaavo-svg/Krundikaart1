@@ -1447,7 +1447,7 @@
       '<p class="src" style="margin-top:0">Claude hindab kinnistu, kettide asukohtade, liikluse ja elanike andmete põhjal, millised ettevõtted siia kõige tõenäolisemalt laieneda tahaksid, ning kontrollib veebist kettide värskeid plaane. Analüüs tehakse otse sinu Minu projektid lehel ja salvestub kinnistu juurde; sobivad ettevõtted saab ühe klõpsuga rentnike nimekirja lisada.</p>' +
       (ok ? '<a class="aibtn" id="aiGo" href="' + esc(CFG.workspaceUrl) + '" target="_blank" rel="noopener">Tee AI analüüs</a>' : '<p class="src">Töölaua aadress puudub seadistuses.</p>') +
       (S.pois ? '' : '<p class="src">' + (S.poisErr ? 'Ettevõtete andmeid ei õnnestunud laadida, analüüs tugineb ainult kinnistu andmetele.' : 'Laadin ettevõtete andmeid, hetke pärast on analüüs täpsem.') + '</p>') +
-      '<details class="aiq"><summary>Milliseid andmeid analüüs kasutab</summary><pre>' + esc(q) + '</pre><button type="button" class="lnk" id="aiCopy">Kopeeri tekst</button></details></div>';
+      '<details class="aiq"><summary>Milliseid andmeid analüüs kasutab</summary><p class="src">Kinnistu andmed ja Krundikaardi hinded liiguvad lingiga Minu projektidesse; kettide asukohad ja lähiümbruse arvutab Minu projektid oma koopiast. Allpool on samad andmed Krundikaardi praeguse seisuga.</p><pre>' + esc(q) + '</pre><button type="button" class="lnk" id="aiCopy">Kopeeri tekst</button></details></div>';
   }
   function nearestBox(p) {
     if (p.lat == null || !S.grid) return '';
@@ -1466,48 +1466,28 @@
       (p.lat != null ? '<a class="btnl" href="https://www.google.com/maps/search/?api=1&amp;query=' + p.lat.toFixed(6) + '%2C' + p.lon.toFixed(6) + '" target="_blank" rel="noopener">Google Maps</a>' : '') + '</div>';
   }
   // ---------------- Minu projektid ----------------
-  // Kinnistu andmed pakitakse töölaua aadressi lõppu (#lisa-… või #ai-…). Töölaud võtab vastu ainult tähtedest, numbritest ja
-  // sidekriipsudest koosneva nime, seega pakitud andmed on base32-kujul. Sama aadress kopeeritakse ka lõikelauale varuks.
-  var B32 = 'abcdefghijklmnopqrstuvwxyz234567';
-  function b32(u) {
-    var out = '', bits = 0, val = 0;
-    for (var i = 0; i < u.length; i++) {
-      val = ((val & ((1 << bits) - 1)) << 8) | u[i]; bits += 8;
-      while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
-    }
-    if (bits > 0) out += B32[(val << (5 - bits)) & 31];
-    return out;
-  }
-  function packCtx(obj) {
-    var bytes = TE.encode(JSON.stringify(obj)), plain = function () { return 'j' + b32(bytes); };
-    if (typeof CompressionStream !== 'function') return Promise.resolve(plain());
-    try {
-      return new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()
-        .then(function (b) { return 'z' + b32(new Uint8Array(b)); }, plain);
-    } catch (e) { return Promise.resolve(plain()); }
-  }
-  function ctxOf(p) {
-    var r = function (v, d) { return v == null || !isFinite(v) ? null : +(+v).toFixed(d || 0); };
-    return { v: 1, t: p.t, a: p.adr || '', ay: p.ay || '', ov: p.ov || '', mk: p.mk || '', m2: r(p.ala), ar: p.ar || 0, tt: p.tt || 0, mu: p.muud || '',
-      om: p.om || '', tax: r(p.tax), lat: r(p.lat, 6), lon: r(p.lon, 6), tk: p.tk == null ? null : p.tk, tn: p.tn || '',
-      pop: p.pop2 != null ? [p.pop2, p.pop5, p.pop15] : null, bN: p.bN == null ? null : p.bN,
-      at: S.meta && S.meta.generated ? String(S.meta.generated).slice(0, 10) : '', url: location.origin + location.pathname + '#p=' + encodeURIComponent(p.t),
-      q: aiData(p) };
+  // claude.ai annab töölauale edasi ainult kuni 128 märgi pikkuse aadressi lõpu, seega kinnistu andmed pakitakse lühilingiks
+  // (site/kklink.js, sama fail on ka Minu projektid lehel). Lingiga liiguvad kinnistu andmed ja Krundikaardi hinded; kettide
+  // asukohad ja lähiümbruse arvutab Minu projektid oma koopiast. Sama link kopeeritakse lõikelauale varuks.
+  function linkObj(p) {
+    var sc = {};
+    KKScore.TYPES.forEach(function (t) { var s = scoreOf(p, t); if (s && s.overall != null) sc[t.id] = { overall: s.overall, reliability: s.reliability }; });
+    return { t: p.t, adr: p.adr, ay: p.ay, ov: p.ov, mk: p.mk, ala: p.ala, ar: p.ar, tt: p.tt, muud: p.muud, om: p.om, tax: p.tax, lat: p.lat, lon: p.lon,
+      rect: p.rect, short: p.short, gN: p.gN, gA: p.gA, tk: p.tk, td: p.td, tn: p.tn, bN: p.bN, bP: p.bP, bA: p.bA, pop2: p.pop2, pop5: p.pop5, pop15: p.pop15,
+      at: S.meta && S.meta.generated ? String(S.meta.generated).slice(0, 10) : '', scores: sc };
   }
   function prepLinks(p) {
     S.pjUrl = S.aiUrl = null;
-    if (!CFG.workspaceUrl) return;
-    packCtx(ctxOf(p)).then(function (tok) {
-      if (S.sel !== p) return;
-      S.pjUrl = CFG.workspaceUrl + '#lisa-' + tok; S.aiUrl = CFG.workspaceUrl + '#ai-' + tok;
-      var a = $('pjAdd'), b = $('aiGo');
-      if (a) a.href = S.pjUrl; if (b) b.href = S.aiUrl;
-    });
+    if (!CFG.workspaceUrl || typeof KKLink === 'undefined') return;
+    var o = linkObj(p);
+    S.pjUrl = CFG.workspaceUrl + '#' + KKLink.encode(o, 'lisa').name; S.aiUrl = CFG.workspaceUrl + '#' + KKLink.encode(o, 'ai').name;
+    var a = $('pjAdd'), b = $('aiGo');
+    if (a) a.href = S.pjUrl; if (b) b.href = S.aiUrl;
   }
   function toWorkspace(url, what) {
     if (!url) return;
     try { navigator.clipboard.writeText(url).catch(function () {}); } catch (e) { /* lõikelaud pole lubatud */ }
-    toast('Avan Minu projektid' + what + '. Kui kinnistut seal kohe ei ilmu, vali seal „Lisa Krundikaardilt“ ja kleebi (Ctrl+V).');
+    toast('Avan Minu projektid' + what + '. Kui kinnistut seal ei ilmu, vajuta seal „Lisa Krundikaardilt“ ja kleebi link (see on lõikelaual).');
   }
 
   function renderLegend() {
