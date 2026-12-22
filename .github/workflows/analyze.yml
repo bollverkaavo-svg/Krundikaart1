@@ -1,8 +1,18 @@
 name: Analüüs (krüpteeritud tulemus)
 
-# Käivitatakse käsitsi. Tulemus krüpteeritakse võtmega analysis/claude_pub.pem, nii et avalikus logis on ainult šifritekst.
+# Käivitatakse käsitsi. task=analyze: tulemus krüpteeritakse võtmega analysis/claude_pub.pem, nii et avalikus logis on ainult šifritekst.
+# task=probe: OpenStreetMapi ja Overture Mapsi avaandmete katvuse kontroll (lehe parooli ei kasuta).
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'analyze või probe'
+        required: false
+        default: 'analyze'
+      args:
+        description: 'probe argumendid (osm, overture)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -10,16 +20,30 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        if: inputs.task != 'probe'
         with:
           node-version: '20'
       - name: Lehe andmed
+        if: inputs.task != 'probe'
         env:
           KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: node pipeline/crypt.mjs decrypt-files "$SITE" build/an data/parcels.json data/pois.json data/meta.json
       - name: Analüüs
+        if: inputs.task != 'probe'
         run: node analysis/analyze.mjs build/an
+      - uses: actions/setup-python@v5
+        if: inputs.task == 'probe'
+        with:
+          python-version: '3.12'
+      - name: Avaandmete katvus
+        if: inputs.task == 'probe'
+        env:
+          ARGS: ${{ inputs.args }}
+        run: |
+          pip install -q duckdb
+          python analysis/probe.py $ARGS
