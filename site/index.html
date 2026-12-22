@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Krundikaart · Eesti äri- ja tootmismaa</title>
+<title>Krundikaart</title>
+<meta name="application-name" content="Krundikaart">
+<meta name="apple-mobile-web-app-title" content="Krundikaart">
+<meta name="theme-color" content="#0f5a44">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="description" content="Eesti äri- ja tootmismaa kinnistud ametlikest andmetest: otsing, filtrid, arendustüüpide hindamine, tegevuskohad ja arenduse tasuvus.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -31,7 +37,7 @@ a{color:var(--g)}h1,h2,h3{margin:0;line-height:1.15}h2{font-size:20px}h3{font-si
 .sg b{display:block}.sg small{color:var(--mut)}.sg:hover,.sg.act{background:var(--gbg)}
 .modes{display:flex;gap:4px}.modes button,.modes a{background:transparent;color:#fff;border-color:#ffffff55;text-decoration:none;font-weight:600;padding:8px 12px;border-radius:10px;border:1px solid #ffffff55;white-space:nowrap;font-size:14px}
 .modes button[aria-pressed=true]{background:#fff;color:var(--g)}
-#statusBtn{background:#ffffff22;color:#fff;border-color:#ffffff55;font-size:13px;white-space:nowrap}
+#statusBtn{background:#ffffff22;color:#fff;border-color:#ffffff55;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 #statusBtn.warn{background:var(--warnbg);color:var(--warn)}
 .app{position:absolute;top:60px;left:0;right:0;bottom:0;display:grid;grid-template-columns:400px minmax(0,1fr)}
 #panel{overflow:auto;border-right:1px solid var(--line);background:#fff;padding:14px 16px 40px}
@@ -87,13 +93,20 @@ dialog{border:0;border-radius:16px;padding:0;width:min(760px,calc(100vw - 20px))
 .lockbox h1{font-size:24px}.lockbox .chk{display:flex;gap:8px;align-items:center;font-size:14px}.lockbox .chk input{width:20px;min-height:20px}
 .mobileToggle{display:none}
 .leaflet-container{font:inherit}
+.leaflet-bar a{width:40px;height:40px;line-height:40px;font-size:22px;color:var(--ink)}
+.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}
+.leaflet-bar a:focus-visible{outline:3px solid #0f5a4499;outline-offset:-3px}
+.kk-home a{display:grid!important;place-items:center}
 @media(max-width:820px){
-  .modes{display:none}.brand span{display:none}
+  .modes{display:none}.brand{font-size:16px;gap:7px}.top{gap:8px;padding:0 10px}
   .app{grid-template-columns:minmax(0,1fr);grid-template-rows:42vh minmax(0,1fr)}
   #map{grid-row:1}#panel{grid-row:2;border-right:0;border-top:1px solid var(--line)}
   .mobileToggle{display:flex;gap:4px;margin-bottom:10px;overflow-x:auto}.mobileToggle button{flex:none;font-size:13px}
   .mapctl{max-width:96%}
-  .legend{bottom:24px;font-size:11px;max-width:calc(100% - 20px)}
+  .legend{bottom:24px;font-size:11px;max-width:calc(100% - 76px)}
+}
+@media(max-width:520px){
+  .sbt{display:none}#statusBtn{padding:7px 9px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>

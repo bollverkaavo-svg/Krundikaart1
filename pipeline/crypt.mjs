@@ -120,7 +120,8 @@ export async function decryptFiles(base, out, pw, files) {
   }
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } };
+const isMain = process.argv[1] && real(process.argv[1]) === real(new URL(import.meta.url).pathname);
 if (isMain) {
   const [cmd, a, b] = process.argv.slice(2);
   try {

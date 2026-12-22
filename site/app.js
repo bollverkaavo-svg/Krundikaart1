@@ -786,9 +786,10 @@
   // ---------------- olek ja andmeallikad ----------------
   function renderStatusBtn() {
     var b = $('statusBtn'), m = S.meta;
-    if (!m) { b.textContent = 'Andmete seis'; b.classList.add('warn'); b.title = 'Andmestiku kirjeldust ei õnnestunud laadida'; return; }
+    var ic = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    if (!m) { b.innerHTML = ic + '<span class="sbt">Andmete seis</span>'; b.setAttribute('aria-label', 'Andmete seis'); b.classList.add('warn'); b.title = 'Andmestiku kirjeldust ei õnnestunud laadida'; return; }
     var x = ts(m.generated), age = (Date.now() - new Date(m.generated).getTime()) / 36e5;
-    b.textContent = 'Andmed ' + (x ? x.d : '');
+    b.innerHTML = ic + '<span class="sbt">Andmed ' + (x ? x.d : '') + '</span>'; b.setAttribute('aria-label', 'Andmete seis' + (x ? ', ' + x.d : ''));
     b.classList.toggle('warn', !(age < 36) || (m.layers || []).some(function (l) { return l.status && l.status !== 'ok'; }));
     b.title = 'Andmestik koostatud ' + (x ? x.d + ' ' + x.t : '');
   }
@@ -908,10 +909,22 @@
   }
 
   // ---------------- kaart ----------------
+  var EE_VIEW = [[57.5, 21.7], [59.8, 28.3]];
   function initMap() {
     if (!window.L) { $('map').innerHTML = '<div class="note" style="margin:16px">Kaarditeeki ei õnnestunud laadida. Otsing ja loend töötavad.</div>'; return; }
-    map = L.map('map', { minZoom: 6, maxZoom: 19, maxBounds: [[56.6, 20.2], [60.4, 29.6]], maxBoundsViscosity: 0.6 });
-    map.fitBounds([[57.5, 21.7], [59.8, 28.3]]);
+    map = L.map('map', { zoomControl: false, minZoom: 6, maxZoom: 19, maxBounds: [[56.6, 20.2], [60.4, 29.6]], maxBoundsViscosity: 0.6 });
+    map.fitBounds(EE_VIEW);
+    // suumi- ja „Kogu Eesti“ nupud paremas alanurgas, kus need ei jää kaardinuppude ega legendi alla
+    var Home = L.Control.extend({ options: { position: 'bottomright' }, onAdd: function () {
+      var bar = L.DomUtil.create('div', 'leaflet-bar leaflet-control kk-home'), a = L.DomUtil.create('a', '', bar);
+      a.href = '#'; a.title = 'Kogu Eesti'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', 'Näita kogu Eestit');
+      a.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      L.DomEvent.disableClickPropagation(bar);
+      L.DomEvent.on(a, 'click', function (e) { L.DomEvent.preventDefault(e); map.flyToBounds(EE_VIEW, { duration: 0.6 }); });
+      return bar;
+    } });
+    new Home().addTo(map);
+    L.control.zoom({ position: 'bottomright', zoomInTitle: 'Suumi sisse', zoomOutTitle: 'Suumi välja' }).addTo(map);
     layers.kaart = L.tileLayer(TILES + 'kaart@GMC/{z}/{x}/{y}.png', { tms: true, maxNativeZoom: 18, maxZoom: 19, attribution: ATT });
     layers.foto = L.tileLayer(TILES + 'foto@GMC/{z}/{x}/{y}.jpg', { tms: true, maxNativeZoom: 18, maxZoom: 19, attribution: ATT });
     layers.hyb = L.tileLayer(TILES + 'hybriid@GMC/{z}/{x}/{y}.png', { tms: true, maxNativeZoom: 18, maxZoom: 19 });
