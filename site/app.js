@@ -17,7 +17,8 @@
   var PURPOSE = { ARIMAA: 'Ärimaa', TOOTMISMAA: 'Tootmismaa', ELAMUMAA: 'Elamumaa', MAATULUNDUSMAA: 'Maatulundusmaa',
     TRANSPORDIMAA: 'Transpordimaa', YHISKONDLIKE_EHITISTE_MAA: 'Ühiskondlike ehitiste maa', UHISKONDLIKE_EHITISTE_MAA: 'Ühiskondlike ehitiste maa',
     JAATMEHOIDLA_MAA: 'Jäätmehoidla maa', MAEERALDISE_MAA: 'Mäeeraldise maa', KAITSEALUNE_MAA: 'Kaitsealune maa', VEEKOGUDE_MAA: 'Veekogude maa',
-    SOTSIAALMAA: 'Sotsiaalmaa', RIIGIKAITSEMAA: 'Riigikaitsemaa', TURBATOOSTUSMAA: 'Turbatööstusmaa', SIHTOTSTARBETA_MAA: 'Sihtotstarbeta maa' };
+    SOTSIAALMAA: 'Sotsiaalmaa', RIIGIKAITSEMAA: 'Riigikaitsemaa', TURBATOOSTUSMAA: 'Turbatööstusmaa', SIHTOTSTARBETA_MAA: 'Sihtotstarbeta maa',
+    ULDKASUTATAV_MAA: 'Üldkasutatav maa', MAETOOSTUSMAA: 'Mäetööstusmaa', KAITSEHALJASTUSE_MAA: 'Kaitsehaljastuse maa' };
   var COLOR = { ari: '#0f7a55', toot: '#2a62c9', both: '#7b3fb5', other: '#6b7570' };
   var POI_COL = ['#d9480f', '#8f5b00', '#495057', '#c2255c', '#2f9e44', '#1971c2', '#7048e8', '#868e96'];
   var DEF = { purpose: 'all', amin: '', amax: '', traffic: '', empty: false, mk: '', ov: '', ay: '', share: '', om: '', rect: '', group: '', view: false, type: '', sort: 'score' };

@@ -178,7 +178,44 @@ function linkStats() {
     bN: q(rows.filter((p) => p.bN != null), (p) => p.bN), bP: q(rows.filter((p) => p.bP != null), (p) => p.bP), gN: q(rows, (p) => p.gN || 1),
     adrSample: rows.filter((_, i) => i % 5000 === 0).map((p) => [p.adr, p.ay, p.ov, p.mk, p.tn, p.muud]) };
 }
-const exportObj = process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
+// --linkcheck: kodeerib iga kinnistu lühilingiks ja kontrollib, et lugemine annab samad andmed (ainult koondtulemus).
+function linkCheck() {
+  const KL = require('../site/kklink.js');
+  const lv = {}, len = [], bad = {}, ex = [];
+  const sc = Object.fromEntries(KL.TYPES.map((t, i) => [t[0], { overall: (i * 7) % 101, reliability: 60 + i }]));
+  const P = (r, k) => (c[k] != null ? r[c[k]] : null);
+  d.rows.forEach((r, i) => {
+    const p = { ...rows[i], pop2: P(r, 'elanikud2'), pop5: P(r, 'elanikud5'), pop15: P(r, 'elanikud15'), at: '2026-12-22', scores: sc };
+    for (const mode of ['ai', 'lisa']) {
+      const e = KL.encode(p, mode);
+      lv[mode + e.level] = (lv[mode + e.level] || 0) + 1; len.push(e.name.length);
+      if (e.name.length > KL.MAX || !/^[A-Za-z0-9_-]+$/.test(e.name)) bad.tooLong = (bad.tooLong || 0) + 1;
+      let o;
+      try { o = KL.decode(KL.find('#' + e.name).tok); } catch (err) { bad.decode = (bad.decode || 0) + 1; continue; }
+      const chk = (k, ok) => { if (!ok) { bad[k] = (bad[k] || 0) + 1; if (ex.length < 12) ex.push([k, mode, e.level]); } };
+      const nz = (v) => (v == null || v === '' ? null : v);
+      chk('t', o.t === p.t); chk('ov', o.ov === (p.ov || '')); chk('mk', o.mk === (p.mk || ''));
+      if (!e.cut.adr) chk('adr', o.a === String(p.adr || '').replace(/\s+/g, ' ').trim());
+      if (!e.cut.ay) chk('ay', o.ay === (p.ay && p.ay !== p.ov && p.ay !== '-' ? String(p.ay).replace(/\s+/g, ' ').trim() : ''));
+      if (!e.cut.mu) chk('mu', o.mu === (p.muud || ''));
+      if (!e.cut.tn && p.tk != null) chk('tn', o.tn === String(p.tn || '').replace(/\s+/g, ' ').trim());
+      chk('m2', o.m2 === (p.ala == null ? null : Math.round(p.ala)));
+      chk('ar', o.ar === (p.ar || 0)); chk('tt', o.tt === (p.tt || 0)); chk('om', o.om === (p.om || ''));
+      chk('tax', o.tax === (p.tax == null ? null : Math.round(p.tax)));
+      chk('ll', p.lat == null ? o.lat == null : Math.abs(o.lat - p.lat) < 1.1e-5 && Math.abs(o.lon - p.lon) < 1.1e-5);
+      chk('rect', p.rect == null ? o.rect == null : Math.abs(o.rect - p.rect) <= 0.0006);
+      chk('short', o.short === (p.short == null ? null : Math.round(p.short)));
+      chk('gN', o.gN === nz(p.gN)); if (p.gN > 1) chk('gA', o.gA === (p.gA == null ? null : Math.round(p.gA)));
+      chk('tk', o.tk === nz(p.tk)); if (p.tk != null) chk('td', o.td === (p.td == null ? null : Math.round(p.td)));
+      chk('bN', o.bN === nz(p.bN)); chk('bP', o.bP === nz(p.bP));
+      chk('pop', p.pop2 == null ? o.pop == null || o.pop[0] == null : o.pop && o.pop[0] === p.pop2 && o.pop[1] === p.pop5 && o.pop[2] === p.pop15);
+      if (e.level < 6) chk('sc', o.sc && KL.TYPES.every((t) => o.sc[t[0]] && o.sc[t[0]].overall === sc[t[0]].overall));
+    }
+  });
+  len.sort((a, b) => a - b);
+  return { n: rows.length, levels: lv, len: { p50: len[len.length >> 1], p90: len[Math.floor(len.length * 0.9)], max: len[len.length - 1] }, bad, ex, MAX: KL.MAX };
+}
+const exportObj = process.argv.includes('--linkcheck') ? linkCheck() : process.argv.includes('--linkstats') ? linkStats() : process.argv.includes('--pois')
   ? { at: meta.generated || null, cats: P.cats, brands: P.brands, src: P.src || null, official: P.official || null,
       rows: P.rows.map((q) => [r5(q[0]), r5(q[1]), q[2], q[4], q[3]]) }
   : result;

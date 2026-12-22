@@ -39,6 +39,7 @@ PURPOSE_NAMES = {
     "VEEKOGUDE_MAA": "Veekogude maa", "SOTSIAALMAA": "Sotsiaalmaa", "RIIGIKAITSEMAA": "Riigikaitsemaa",
     "UHISKONDLIKE_EHITISTE_MAA": "Ühiskondlike ehitiste maa", "TURBATOOSTUSMAA": "Turbatööstusmaa",
     "SAATUS": "Sihtotstarbeta maa", "SIHTOTSTARBETA_MAA": "Sihtotstarbeta maa", "KAITSEALAMAA": "Kaitsealune maa",
+    "ULDKASUTATAV_MAA": "Üldkasutatav maa", "MAETOOSTUSMAA": "Mäetööstusmaa", "KAITSEHALJASTUSE_MAA": "Kaitsehaljastuse maa",
 }
 
 
