@@ -64,7 +64,8 @@ CHAINS = [
     ("Coop Pank", "bank", 6, r"coop\s*pank"), ("Swedbank", "bank", 6, r"swedbank"), ("SEB", "bank", 6, r"\bseb\b"),
     ("LHV", "bank", 6, r"\blhv\b"), ("Luminor", "bank", 6, r"luminor"), ("Citadele", "bank", 6, r"citadele"),
     ("Lidl", "groc", 0, r"\blidl\b"), ("Maxima", "groc", 0, r"\bmaxima\b"), ("Rimi", "groc", 0, r"\brimi\b"),
-    ("Selver", "groc", 0, r"\bselver\b"), ("Prisma", "groc", 0, r"\bprisma\b"), ("Coop", "groc", 0, r"\bcoop\b|\bkonsum\b|maksimarket"),
+    ("Selver", "groc", 0, r"\bselver\b"), ("Prisma", "groc", 0, r"\bprisma\b"), ("Coop Ehituskeskus", "diy", 1, r"coop\s*ehitus|ehituskeskus|tööriistamarket"),
+    ("Coop", "groc", 0, r"\bcoop\b|\bkonsum\b|maksimarket"),
     ("Grossi", "groc", 0, r"\bgrossi\b"), ("Meie toidukaubad", "groc", 0, r"meie\s*toidukaubad"), ("A1000 Market", "groc", 0, r"\ba1000\b"),
     ("Aldar Market", "groc", 0, r"\baldar\b"), ("CityAlko", "alco", 0, r"city\s*alko"), ("SuperAlko", "alco", 0, r"super\s*alko"),
     ("Circle K", "fuel", 2, r"circle\s*k\b"), ("Neste", "fuel", 2, r"\bneste\b"), ("Alexela", "fuel", 2, r"alexela"),
@@ -79,7 +80,7 @@ CHAINS = [
     ("Apotheka", "pharm", 4, r"apotheka"), ("Benu", "pharm", 4, r"\bbenu\b"), ("Südameapteek", "pharm", 4, r"s[üu]dameapteek"),
     ("Euroapteek", "pharm", 4, r"euroapteek"), ("Instrumentarium", "optic", 4, r"instrumentarium"), ("Pere Optika", "optic", 4, r"pere\s*optika"),
     ("Eesti Optika", "optic", 4, r"eesti\s*optika"), ("Specsavers", "optic", 4, r"specsavers"), ("Norman Optika", "optic", 4, r"norman"),
-    ("Bauhof", "diy", 1, r"bauhof"), ("K-Rauta", "diy", 1, r"k-?\s?rauta"), ("Ehituse ABC", "diy", 1, r"ehituse\s*abc"),
+    ("Bauhof", "diy", 1, r"bauhof"), ("Puumarket", "diy", 1, r"puumarket"), ("Harno", "diy", 1, r"\bharno\b"), ("K-Rauta", "diy", 1, r"k-?\s?rauta"), ("Ehituse ABC", "diy", 1, r"ehituse\s*abc"),
     ("Espak", "diy", 1, r"\bespak\b"), ("Decora", "diy", 1, r"\bdecora\b"), ("Stokker", "diy", 1, r"stokker"),
     ("Würth", "diy", 1, r"w(ü|u|ue)rth"), ("Ramirent", "diy", 1, r"ramirent"), ("Cramo", "diy", 1, r"\bcramo\b"),
     ("IKEA", "diy", 1, r"\bikea\b"), ("Bauhaus", "diy", 1, r"bauhaus"), ("JYSK", "diy", 1, r"\bjysk\b"),
@@ -98,6 +99,14 @@ CHAINS = [
 ]
 _RX = [(n, g, c, re.compile(p, re.I)) for n, g, c, p in CHAINS]
 CHAIN_NAMES = [c[0] for c in CHAINS]
+CHAIN_INFO = {n: (g, c) for n, g, c, _ in CHAINS}
+# keti rühma tavaline liik (ametliku nimekirja kohtadel)
+MAIN_KIND = {"groc": "supermarket", "fuel": "fuel", "fuelonly": "fuel", "pharm": "pharmacy", "optic": "optician", "fast": "fast_food",
+             "diy": "doityourself", "cloth": "clothes", "elec": "electronics", "sport": "sports", "gym": "fitness_centre",
+             "padel": "padel", "bank": "bank", "alco": "alcohol", "book": "books", "beauty": "cosmetics", "pet": "pet",
+             "auto": "car_repair"}
+# ketid, mille poed on üle võetud: nende vanad punktid uue keti ametliku koha lähedal eemaldatakse
+REPLACED_BY = {"Prisma": "Coop"}
 # Overture: kontorid, laod, pakiautomaadid jms ei ole müügikohad
 OV_SKIP = re.compile(r"pakiautomaa|parcel|smartpost|logisti|keskladu|\bladu\b|kontor|office|peakontor|hostel|arena|staadion|stadium|"
                      r"jalgpall|football|\bklubi\b|\bclub\b|e-?pood|\be-?apteek|veebipood|online|\b(as|oü|grupp|group)\s*$|eesti\s+(as|oü)\b|"

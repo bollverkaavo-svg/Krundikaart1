@@ -13,8 +13,8 @@ def node(lat, lon, **tags):
     return {"type": "node", "lat": lat, "lon": lon, "tags": tags}
 
 
-def run(elements, ov_rows=None):
-    return build.fetch_pois(json.dumps({"elements": elements}).encode(), ov_rows)
+def run(elements, ov_rows=None, off=None):
+    return build.fetch_pois(json.dumps({"elements": elements}).encode(), ov_rows, off)
 
 
 def brands_of(p):
@@ -83,7 +83,7 @@ class ChainTest(unittest.TestCase):
         self.assertAlmostEqual(added[0][0], 59.0)
         self.assertEqual(len(b["Pepco"]), 1)
         self.assertEqual(p["chains"]["Lidl"], [1, 1])
-        self.assertEqual(p["src"], ["OpenStreetMap", "Overture Maps"])
+        self.assertEqual(p["src"][:2], ["OpenStreetMap", "Overture Maps"])
 
     def test_overture_without_duckdb_keeps_previous(self):
         prev = {"release": "x", "rows": [["Lidl", None, "food_and_beverage_store", 0.9, None, 59.0, 24.0]]}
@@ -95,6 +95,32 @@ class ChainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OfficialListTest(unittest.TestCase):
+    def test_official_list_replaces_chain_points(self):
+        osm = [node(59.40, 24.70, name="Selver", shop="supermarket"), node(58.0, 26.0, name="Selver Vana", shop="supermarket"),
+               node(59.43, 24.75, name="Prisma", shop="supermarket"), node(59.0, 25.0, name="Rimi", shop="supermarket")]
+        off = {"Selver": {"rows": [[59.4001, 24.7001, "Järve Selver", "Pärnu mnt 238"], [58.38, 26.72, "Tartu Selver", ""]],
+                          "src": "https://www.selver.ee/kauplused", "at": "2026-12-22T10:00:00Z", "via": "site"},
+               "Coop": {"rows": [[59.4301, 24.7501, "Coop Peremarket", ""]], "src": "x", "at": "x", "via": "site"},
+               "Lidl": {"rows": [[59.2, 24.8, "Lidl Rapla", ""]], "src": "atp", "at": "x", "via": "atp"},
+               "Tundmatu": {"rows": [[59.0, 24.0, "X", ""]], "src": "x", "at": "x", "via": "site"}}
+        p = run(osm, None, off)
+        b = brands_of(p)
+        self.assertEqual(sorted(r[3] for r in b["Selver"]), ["Järve Selver", "Tartu Selver"])  # vana Selver kadus
+        self.assertTrue(all(r[6] == 2 for r in b["Selver"]) and b["Lidl"][0][6] == 3)
+        self.assertNotIn("Prisma", b)  # Prisma on nüüd Coop
+        self.assertEqual(len(b["Rimi"]), 1)
+        self.assertNotIn("Tundmatu", b)
+        self.assertEqual(p["official"]["Selver"]["n"], 2)
+        self.assertEqual(p["official"]["Selver"]["was"], 2)
+
+    def test_partial_official_list_is_not_used(self):
+        osm = [node(59.0 + i / 100, 25.0, name="Rimi", shop="supermarket") for i in range(10)]
+        p = run(osm, None, {"Rimi": {"rows": [[59.5, 25.5, "Rimi X", ""]], "src": "x", "at": "x", "via": "site"}})
+        self.assertEqual(len(brands_of(p)["Rimi"]), 10)
+        self.assertEqual(p["official"], {})
 
 
 class OverpassFallbackTest(unittest.TestCase):

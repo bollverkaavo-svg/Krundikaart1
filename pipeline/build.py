@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chains  # noqa: E402
 import geo  # noqa: E402
 import layers as lay  # noqa: E402
+import official  # noqa: E402
 import overture  # noqa: E402
 
 WFS = "https://gsavalik.envir.ee/geoserver/kataster/ows"
@@ -338,7 +339,7 @@ MAIN_KINDS = {"fuel", "supermarket", "pharmacy", "fast_food", "doityourself", "h
               "sports", "fitness_centre", "optician", "furniture", "variety_store", "alcohol"}
 
 
-def fetch_pois(raw=None, ov_rows=None):
+def fetch_pois(raw=None, ov_rows=None, off=None):
     """Tegevuskohad: OpenStreetMap + teadaolevate kettide puuduvad asukohad Overture Mapsist.
 
     Ketid tuvastatakse nime, brändi ja operaatori järgi (chains.py); sama koha topeltkirjed (punkt ja hoone, tankla ja
@@ -421,6 +422,32 @@ def fetch_pois(raw=None, ov_rows=None):
             uniq.append(it)
             stats.setdefault(bn, [0, 0])[1] += 1
             added += 1
+    # kettide ametlikud nimekirjad (keti koduleht või All the Places): asendavad keti avaandmete punktid
+    offs = {}
+    for chain, info in (off or {}).items():
+        rows_o = info.get("rows") or []
+        if chain not in chains.CHAIN_INFO or not rows_o:
+            continue
+        grp, cat = chains.CHAIN_INFO[chain]
+        cur = sum(1 for it in uniq if it[4] == chain)
+        if cur >= 6 and len(rows_o) < 0.5 * cur:
+            log(f"  {chain}: ametlikus nimekirjas {len(rows_o)} kohta, avaandmetes {cur}; nimekiri võib olla poolik, jätan kasutamata")
+            continue
+        uniq = [it for it in uniq if it[4] != chain]
+        kind, src = chains.MAIN_KIND.get(grp, ""), 3 if info.get("via") == "atp" else 2
+        for lat, lon, name, _addr in rows_o:
+            uniq.append([lat, lon, cat, name or chain, chain, kind, grp, src])
+        offs[chain] = {"n": len(rows_o), "was": cur, "src": info.get("src"), "at": info.get("at"), "via": info.get("via")}
+    for old, new in chains.REPLACED_BY.items():  # üle võetud poed (nt Prisma -> Coop)
+        if new in offs:
+            g = chains.Grid()
+            for it in uniq:
+                if it[4] == new:
+                    g.add(it[0], it[1], it)
+            n0_ = len(uniq)
+            uniq = [it for it in uniq if not (it[4] == old and g.near(it[0], it[1], 300) is not None)]
+            if n0_ != len(uniq):
+                log(f"  {old}: {n0_ - len(uniq)} kohta on nüüd {new} nimekirjas")
     brands, bi, rows = [], {}, []
     for it in uniq:
         b = it[4] or ""
@@ -430,10 +457,13 @@ def fetch_pois(raw=None, ov_rows=None):
         rows.append([it[0], it[1], it[2], it[3], bi.get(b, -1), it[5], it[7] if len(it) > 7 else 0])
     log("tegevuskohad:", len(js.get("elements", [])), "OSM-kirjet,", len(rows), "kohta pärast ühendamist, Overture lisas", added)
     for n in chains.CHAIN_NAMES:
-        if n in stats:
+        if n in offs:
+            log(f"  {n}: ametlik nimekiri {offs[n]['n']} (avaandmetes oli {offs[n]['was']})")
+        elif n in stats:
             log(f"  {n}: OSM {stats[n][0]}, Overture lisas {stats[n][1]}")
-    return {"cats": CATS, "brands": brands, "rows": rows, "src": ["OpenStreetMap", "Overture Maps"],
-            "chains": {k: v for k, v in stats.items()}}
+    return {"cats": CATS, "brands": brands, "rows": rows,
+            "src": ["OpenStreetMap", "Overture Maps", "keti koduleht", "keti koduleht (All the Places)"],
+            "chains": {k: v for k, v in stats.items() if k not in offs}, "official": offs}
 
 
 # ---------------- käivitus ----------------
@@ -465,7 +495,7 @@ def write_json(path, obj, gz=False):
         fh.write(gzip.compress(data, 9) if gz else data)
 
 
-def main(argv=None, fetch=None, pois_raw=None, ov_rows=None):
+def main(argv=None, fetch=None, pois_raw=None, ov_rows=None, off_chains=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--prev-url", default="")
@@ -524,7 +554,7 @@ def main(argv=None, fetch=None, pois_raw=None, ov_rows=None):
     except Exception as e:
         log("kõigi üksuste arvu ei saanud", e)
     prev_poi_layer = next((l for l in prev_meta.get("layers", []) if l.get("id") == "pois"), None)
-    poi_layer = {"id": "pois", "name": "Tegevuskohad", "source": "© OpenStreetMapi kaastöölised (ODbL), Overpass API; kettide puuduvad asukohad © Overture Maps Foundation (CDLA Permissive 2.0)",
+    poi_layer = {"id": "pois", "name": "Tegevuskohad", "source": "© OpenStreetMapi kaastöölised (ODbL), Overpass API; kettide puuduvad asukohad © Overture Maps Foundation (CDLA Permissive 2.0); kettide ametlikud nimekirjad kettide kodulehtedelt ja All the Places (CC0)",
                  "url": "https://www.openstreetmap.org/copyright",
                  "coverage": "Kauplused, söögikohad, tanklad, apteegid, spordiklubid jm. Ketid on tuvastatud nime järgi ja topeltkirjed ühendatud; teadaolevate kettide puuduvad asukohad on lisatud Overture Mapsist."}
     if a.skip_pois:
@@ -546,13 +576,23 @@ def main(argv=None, fetch=None, pois_raw=None, ov_rows=None):
                 log("Overture ebaõnnestus, kasutan eelmist seisu:", str(e)[:200])
         if ov:
             write_json(os.path.join(out, "state", "overture.json.gz"), ov, gz=True)
+        off = read_prev(a.prev_url, "data/state/official.json.gz", gz=True)
+        if off_chains is not None:
+            off = {"at": now_iso(), "chains": off_chains}
+        elif not test:
+            try:
+                off = official.fetch(log, off)
+            except Exception as e:  # noqa: BLE001
+                log("kettide nimekirjad ebaõnnestusid, kasutan eelmist seisu:", str(e)[:200])
+        if off:
+            write_json(os.path.join(out, "state", "official.json.gz"), off, gz=True)
         try:
-            pois = fetch_pois(pois_raw, (ov or {}).get("rows"))
+            pois = fetch_pois(pois_raw, (ov or {}).get("rows"), (off or {}).get("chains"))
             if len(pois["rows"]) < (1 if pois_raw else 5000):
                 raise RuntimeError(f"liiga vähe tegevuskohti: {len(pois['rows'])}")
             write_json(os.path.join(out, "pois.json"), pois)
             poi_layer.update({"lastSuccess": now_iso(), "count": len(pois["rows"]), "status": "ok",
-                              "overture": (ov or {}).get("release")})
+                              "overture": (ov or {}).get("release"), "official": len(pois.get("official") or {})})
         except Exception as e:
             log("tegevuskohtade uuendus ebaõnnestus:", e)
             prev_pois = read_prev(a.prev_url, "data/pois.json")
