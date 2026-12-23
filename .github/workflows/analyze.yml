@@ -2,11 +2,12 @@ name: Analüüs (krüpteeritud tulemus)
 
 # Käivitatakse käsitsi. task=analyze: tulemus krüpteeritakse võtmega analysis/claude_pub.pem, nii et avalikus logis on ainult šifritekst.
 # task=probe: OpenStreetMapi ja Overture Mapsi avaandmete katvuse kontroll (lehe parooli ei kasuta).
+# task=keylink: lehe omaniku isiklik link (avab kaardi ilma paroolita), samuti krüpteeritud võtmega analysis/claude_pub.pem.
 on:
   workflow_dispatch:
     inputs:
       task:
-        description: 'analyze või probe'
+        description: 'analyze, probe või keylink'
         required: false
         default: 'analyze'
       args:
@@ -28,16 +29,22 @@ jobs:
         with:
           node-version: '20'
       - name: Lehe andmed
-        if: inputs.task != 'probe'
+        if: inputs.task == 'analyze'
         env:
           KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: node pipeline/crypt.mjs decrypt-files "$SITE" build/an data/parcels.json data/pois.json data/meta.json
       - name: Analüüs
-        if: inputs.task != 'probe'
+        if: inputs.task == 'analyze'
         env:
           ARGS: ${{ inputs.args }}
         run: node analysis/analyze.mjs build/an $ARGS
+      - name: Isiklik link
+        if: inputs.task == 'keylink'
+        env:
+          KK_PASSWORD: ${{ secrets.KK_PASSWORD }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: node analysis/keylink.mjs "$SITE"
       - uses: actions/setup-python@v5
         if: inputs.task == 'probe'
         with:

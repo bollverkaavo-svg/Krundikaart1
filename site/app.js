@@ -116,36 +116,63 @@
   function keyOk(key, kj) {
     return openBlob(key, b64d(kj.check).buffer, 'check').then(function (b) { return new TextDecoder().decode(b) === 'krundikaart'; }, function () { return false; });
   }
+  function checked(k, kj) { return keyOk(k, kj).then(function (ok) { return ok ? k : null; }); }
   function savedKey(kj) {
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem('kk3-key') || sessionStorage.getItem('kk3-key') || 'null'); } catch (e) { raw = null; }
     if (!raw || raw.salt !== kj.salt) return Promise.resolve(null);
-    return crypto.subtle.importKey('raw', b64d(raw.k), 'AES-GCM', true, ['decrypt']).then(function (k) { return keyOk(k, kj).then(function (ok) { return ok ? k : null; }); }, function () { return null; });
+    return crypto.subtle.importKey('raw', b64d(raw.k), 'AES-GCM', true, ['decrypt']).then(function (k) { return checked(k, kj); }, function () { return null; });
+  }
+  // Isiklik link: aadressi lõpus #v=<võti> avab kaardi ilma paroolita. #-osa brauser serverisse ei saada;
+  // leht jätab võtme seadmesse meelde ja eemaldab selle kohe aadressiribalt, et see ei satuks kogemata jagatud linki.
+  var LINK_RE = /(?:^|[#&?\s])v=([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/;
+  function b64u(buf) { return b64e(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function linkKey(tok, kj) {
+    var raw;
+    try { raw = b64d(tok.replace(/-/g, '+').replace(/_/g, '/') + '='); } catch (e) { return Promise.resolve(null); }
+    if (raw.length !== 32) return Promise.resolve(null);
+    return crypto.subtle.importKey('raw', raw, 'AES-GCM', true, ['decrypt']).then(function (k) { return checked(k, kj); }, function () { return null; });
+  }
+  function personalLink() {
+    return crypto.subtle.exportKey('raw', CRYPT.key).then(function (raw) { return location.origin + location.pathname + '#v=' + b64u(raw); });
+  }
+  function keepKey(k, kj, persist) {
+    return crypto.subtle.exportKey('raw', k).then(function (raw) {
+      try { forgetKey(); (persist ? localStorage : sessionStorage).setItem('kk3-key', JSON.stringify({ salt: kj.salt, k: b64e(raw) })); } catch (e) { /* privaatne režiim */ }
+      return k;
+    });
+  }
+  function hashWithoutKey() {
+    var h = (location.hash || '').replace(/^#/, '').split('&').filter(function (kv) { return kv && !/^v=/.test(kv); }).join('&');
+    try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (e) { /* ignore */ }
   }
   function remembered() { try { return !!localStorage.getItem('kk3-key'); } catch (e) { return false; } }
   function forgetKey() { try { localStorage.removeItem('kk3-key'); sessionStorage.removeItem('kk3-key'); } catch (e) { /* ignore */ } }
-  function askPassword(kj) {
+  function askPassword(kj, note) {
     return new Promise(function (resolve) {
       var lock = $('lock'), form = $('lockForm'), pw = $('lockPw'), err = $('lockErr'), btn = $('lockBtn');
       lock.hidden = false; $('loading').style.display = 'none'; pw.focus();
+      if (note) err.textContent = note;
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!pw.value.trim()) return;
+        var val = pw.value.trim(), m = LINK_RE.exec(val);
+        if (!val) return;
         btn.disabled = true; err.textContent = ''; btn.textContent = 'Kontrollin…';
-        crypto.subtle.importKey('raw', TE.encode(pw.value.trim().normalize('NFC')), 'PBKDF2', false, ['deriveKey']).then(function (base) {
-          return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64d(kj.salt), iterations: kj.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+        var fromPw = function () {
+          return crypto.subtle.importKey('raw', TE.encode(val.normalize('NFC')), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+            return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64d(kj.salt), iterations: kj.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+          }).then(function (k) { return checked(k, kj); });
+        };
+        // parooli lahtrisse võib kleepida ka isikliku lingi (nt avakuva rakenduses, millel on brauserist eraldi mälu)
+        (m ? linkKey(m[1], kj).then(function (k) { return k || fromPw(); }) : fromPw()).then(function (k) {
+          if (!k) throw new Error('vale');
+          return keepKey(k, kj, $('lockRem').checked);
         }).then(function (k) {
-          return keyOk(k, kj).then(function (ok) {
-            if (!ok) throw new Error('vale');
-            return crypto.subtle.exportKey('raw', k).then(function (raw) {
-              var v = JSON.stringify({ salt: kj.salt, k: b64e(raw) });
-              try { forgetKey(); ($('lockRem').checked ? localStorage : sessionStorage).setItem('kk3-key', v); } catch (e2) { /* privaatne režiim */ }
-              pw.value = ''; lock.hidden = true; $('loading').style.display = '';
-              resolve(k);
-            });
-          });
+          pw.value = ''; lock.hidden = true; $('loading').style.display = '';
+          resolve(k);
         }).catch(function () {
-          err.textContent = 'Parool ei sobi.'; btn.disabled = false; btn.textContent = 'Ava'; pw.select();
+          err.textContent = m ? 'See isiklik link ei kehti enam (parool on vahepeal vahetatud).' : 'Parool ei sobi.';
+          btn.disabled = false; btn.textContent = 'Ava'; pw.select();
         });
       });
     });
@@ -156,7 +183,16 @@
         $('loading').textContent = 'See brauser ei toeta krüpteeritud andmeid. Kasuta uuemat Chrome\'i, Safari, Firefoxi või Edge\'i.';
         return new Promise(function () {});
       }
-      return savedKey(kj).then(function (k) { return k || askPassword(kj); }).then(function (k) { CRYPT = { key: k, salt: kj.salt }; });
+      var m = LINK_RE.exec(location.hash || ''), note = '';
+      if (m) hashWithoutKey();
+      return (m ? linkKey(m[1], kj).then(function (k) {
+        if (k) return keepKey(k, kj, true);
+        note = 'See isiklik link ei kehti enam (parool on vahepeal vahetatud). Sisesta parool.';
+        return null;
+      }) : Promise.resolve(null))
+        .then(function (k) { return k || savedKey(kj); })
+        .then(function (k) { return k || askPassword(kj, note); })
+        .then(function (k) { CRYPT = { key: k, salt: kj.salt }; });
     }, function () { /* krüpteerimata andmestik, nt kohalik arendus */ });
   }
 
@@ -992,7 +1028,9 @@
     h += '<h3>Teadaolevad piirangud</h3><ul class="ul">' + KKScore.CRITERIA.filter(function (c) { return !c.data; }).map(function (c) { return '<li>' + esc(c.name) + ': <span class="src">' + esc(c.why) + '</span></li>'; }).join('') +
       '<li>Maksustamishind: <span class="src">avaandmete väli maks_hind võib erineda kiirpäringus näidatud väärtusest (nt 66201:001:0582 puhul 58 813 € ja 33 443 €, kontrollitud 20.12.2026).</span></li>' +
       '<li>Tegevuskohad: <span class="src">Suuremate kettide asukohad tulevad iga päev keti enda kodulehe nimekirjast (või All the Places kaudu, mis kogub kettide kodulehtede andmeid). Teised kohad on OpenStreetMapist (vabatahtlike kaart), tuntud kettide puuduvad asukohad Overture Mapsist. Mõni kett (nt K-Rauta, Bauhaus, Espak, 24-7 Fitness) ei luba oma lehte automaatselt lugeda; nende andmed on avaandmetest.</span></li></ul>';
-    if (CRYPT) h += '<h3>Ligipääs</h3><p class="src">Andmed on krüpteeritud ja avanevad ainult parooliga.' + (remembered() ? ' Parool on selles seadmes meelde jäetud.' : '') + '</p><p><button type="button" id="forget">Unusta parool selles seadmes</button></p>';
+    if (CRYPT) h += '<h3>Ligipääs</h3><p class="src">Andmed on krüpteeritud ja avanevad ainult parooli või sinu isikliku lingiga.' + (remembered() ? ' Selles seadmes on ligipääs meelde jäetud, nii et kaart avaneb siin ilma paroolita.' : '') + '</p>' +
+      '<p><button type="button" id="keyLink">Kopeeri isiklik link</button> <button type="button" id="forget">Unusta selles seadmes</button></p>' +
+      '<p class="src">Isiklik link avab kaardi ilma paroolita igas seadmes ja brauseris, kus selle avad, ja jätab ligipääsu sinna meelde. Hoia linki nagu parooli: kes selle saab, näeb kaarti. Kui vahetad GitHubis parooli (KK_PASSWORD), lakkab vana link töötamast.</p>';
     h += '<h3>Allikad ja litsentsid</h3><p class="src">Maakataster, aluskaart, ortofoto ja katastripiirid: © Maa- ja Ruumiamet. Tegevuskohad: © OpenStreetMapi kaastöölised, ODbL; © Overture Maps Foundation, CDLA Permissive 2.0; kettide kodulehed; All the Places, CC0. Lehe kood ja töötlus: Krundikaart.</p>';
     $('statusBody').innerHTML = h;
   }
@@ -1832,7 +1870,14 @@
     $('shareBtn').addEventListener('click', function () { writeHash(); copy(location.href); });
     $('csvBtn').addEventListener('click', csvExport);
     $('statusBtn').addEventListener('click', function () { renderStatus(); $('dStatus').showModal(); });
-    $('statusBody').addEventListener('click', function (e) { if (e.target.id === 'chkNow') checkNow(); if (e.target.id === 'forget') { forgetKey(); location.reload(); } });
+    $('statusBody').addEventListener('click', function (e) {
+      if (e.target.id === 'chkNow') checkNow();
+      if (e.target.id === 'forget') { forgetKey(); location.reload(); }
+      if (e.target.id === 'keyLink' && CRYPT) personalLink().then(function (u) {
+        var p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(u) : Promise.reject();
+        p.then(function () { toast('Isiklik link on lõikelaual. Ava see teises seadmes või salvesta järjehoidjasse.'); }, function () { window.prompt('Sinu isiklik link (hoia seda nagu parooli):', u); });
+      });
+    });
     document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
     document.querySelectorAll('[data-base]').forEach(function (b) { b.addEventListener('click', function () { setBase(b.dataset.base); }); });
     $('tgCad').addEventListener('click', function () {
